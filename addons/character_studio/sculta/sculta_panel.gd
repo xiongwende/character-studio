@@ -59,7 +59,12 @@ var _bake_more_box: VBoxContainer
 var _bake_dirs_opt: OptionButton
 var _bake_style_opt: OptionButton
 var _bake_toon_opt: OptionButton
+var _bake_assembly_path := ""
+var _bake_assembly_edit: LineEdit
 var _bake_role_ids: Array[String] = ["ahe", "res_gu"]
+var _bake_role_row: HBoxContainer
+var _bake_role_invalid_label: Label
+var _bake_role_scan: Dictionary = {}
 var _bake_use_rig_chk: CheckBox
 var _bake_autofit_chk: CheckBox
 var _bake_frames: Dictionary = {}
@@ -499,38 +504,23 @@ func _build_bake_page() -> Control:
 	var role_row := HBoxContainer.new()
 	role_row.add_theme_constant_override("separation", 6)
 	left.add_child(role_row)
+	_bake_role_row = role_row
 	_bake_role_ids = ["ahe", "res_gu"]
-	for rc in ROLE_CHOICES:
-		var rid := str(rc[0])
-		var rb := Button.new()
-		rb.toggle_mode = true
-		rb.custom_minimum_size = Vector2(0, 54)
-		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rb.text = "%s\n%s" % [str(rc[1]), "已有成品" if _has_bake_output(rid) else "暂无成品"]
-		rb.tooltip_text = "选中 %s 作为烘焙角色；已有成品会立即显示在右侧预览" % str(rc[1])
-		rb.pressed.connect(_on_role_card_pressed.bind(rid))
-		role_row.add_child(rb)
-		_role_cards[rid] = rb
-	# v2.9 外部角色库（res://characters/<id>/character.json + GLB）：自动追加到角色卡，不覆盖内置角色
-	var ext_scan: Dictionary = RoleLibrary.scan([])
-	var ext_roles: Dictionary = ext_scan.get("roles", {}) if ext_scan.get("roles", {}) is Dictionary else {}
-	for ex_id_v in ext_roles.keys():
-		var ex_id := String(ex_id_v)
-		if ex_id in _bake_role_ids:
-			continue
-		_bake_role_ids.append(ex_id)
-		var ex_role: Dictionary = ext_roles[ex_id_v] as Dictionary
-		var eb := Button.new()
-		eb.toggle_mode = true
-		eb.custom_minimum_size = Vector2(0, 54)
-		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		eb.text = "%s\n外部角色" % String(ex_role.get("name", ex_id))
-		eb.tooltip_text = "外部角色库：%s（%s，许可 %s）" % [ex_id, String(ex_role.get("rig_type", "")), String((ex_role.get("license", {}) as Dictionary).get("license", "local_only"))]
-		eb.pressed.connect(_on_role_card_pressed.bind(ex_id))
-		role_row.add_child(eb)
-		_role_cards[ex_id] = eb
+	_rebuild_role_cards()
 	_bake_role_status_label = UiKit.make_hint("进入本页会先读取已有行走图成品。", 11, UiKit.C_BLUE)
 	left.add_child(_bake_role_status_label)
+	var refresh_row := HBoxContainer.new()
+	refresh_row.add_theme_constant_override("separation", 6)
+	left.add_child(refresh_row)
+	var btn_refresh_roles := UiKit.make_btn("刷新角色库", 26)
+	btn_refresh_roles.tooltip_text = "重新扫描 res://characters 与插件 characters 目录，刷新外部角色卡并显示未通过校验的原因"
+	btn_refresh_roles.pressed.connect(_on_refresh_roles_pressed)
+	refresh_row.add_child(btn_refresh_roles)
+	_bake_role_invalid_label = UiKit.make_hint("", 11, UiKit.C_RED)
+	_bake_role_invalid_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bake_role_invalid_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	refresh_row.add_child(_bake_role_invalid_label)
+	_update_invalid_role_hint()
 
 	var q_card := UiKit.make_card(UiKit.C_PANEL, UiKit.C_BORDER_SOFT, 8, 8.0)
 	left.add_child(q_card)
@@ -714,22 +704,23 @@ func _build_bake_page() -> Control:
 	row_r.add_child(UiKit.make_label("角色（旧下拉）", 12, UiKit.C_MUTED))
 	_bake_role_opt = OptionButton.new()
 	_bake_role_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for i in range(_bake_role_ids.size()):
-		var rid_opt := _bake_role_ids[i]
-		var rname := rid_opt
-		for rc2 in ROLE_CHOICES:
-			if str(rc2[0]) == rid_opt:
-				rname = str(rc2[1])
-		if rid_opt not in ["ahe", "res_gu"]:
-			var er := RoleLibrary.find_role(rid_opt, "")
-			if not er.is_empty():
-				rname = String(er.get("name", rid_opt))
-		_bake_role_opt.add_item(rname, i)
+	_rebuild_role_opt()
 	_bake_role_opt.item_selected.connect(func(i: int): select_bake_role(_bake_role_ids[clampi(i, 0, _bake_role_ids.size() - 1)]))
 	row_r.add_child(_bake_role_opt)
 	insp.add_child(row_r)
 	_bake_source_label = UiKit.make_hint("真骨骼源：未检测", 11)
 	insp.add_child(_bake_source_label)
+	var row_asm := HBoxContainer.new()
+	row_asm.add_theme_constant_override("separation", 6)
+	row_asm.add_child(UiKit.make_label("组装清单（可选）", 12, UiKit.C_MUTED))
+	_bake_assembly_edit = LineEdit.new()
+	_bake_assembly_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bake_assembly_edit.placeholder_text = "留空=自动发现外部角色目录下 assembly.json；也可填绝对/ res:// 路径"
+	_bake_assembly_edit.tooltip_text = "3D 组装清单 assembly.json（底模+发/衣/鞋/配饰）；缺失部件会拦截整份清单并回退纯底模，详情写入 manifest.assembly"
+	_bake_assembly_edit.text = _bake_assembly_path
+	_bake_assembly_edit.text_changed.connect(func(t: String): _bake_assembly_path = t.strip_edges())
+	row_asm.add_child(_bake_assembly_edit)
+	insp.add_child(row_asm)
 	_btn_rig = UiKit.make_btn("真骨骼绑定（BoneDry）", 30)
 	_btn_rig.tooltip_text = "中模 JSON → 源 GLB → BoneDry biped_rig + bind_skin（CoR）+ idle/walk/run 三段骨骼动画 → <role>_rigged.godot.glb（20 骨骼 + AnimationPlayer）。约 1–2 秒。"
 	_btn_rig.pressed.connect(_on_rig_pressed)
@@ -907,28 +898,121 @@ func _has_bake_output(role_id: String) -> bool:
 	return false
 
 
+func _role_display_name(rid: String) -> String:
+	for rc in ROLE_CHOICES:
+		if str(rc[0]) == rid:
+			return str(rc[1])
+	var er: Dictionary = (_bake_role_scan.get("roles", {}) as Dictionary).get(rid, {}) if _bake_role_scan.get("roles", {}) is Dictionary else {}
+	if er is Dictionary and not (er as Dictionary).is_empty():
+		return String((er as Dictionary).get("name", rid))
+	return rid
+
+
+func _rebuild_role_opt() -> void:
+	if _bake_role_opt == null:
+		return
+	_bake_role_opt.clear()
+	for i in range(_bake_role_ids.size()):
+		_bake_role_opt.add_item(_role_display_name(_bake_role_ids[i]), i)
+
+
+func _rebuild_role_cards() -> void:
+	## 重新扫描外部角色库并重建角色卡；内置阿禾/顾婶永远保留在前。
+	if _bake_role_row == null:
+		return
+	for c in _bake_role_row.get_children():
+		_bake_role_row.remove_child(c)
+		c.queue_free()
+	_role_cards.clear()
+	_bake_role_ids = ["ahe", "res_gu"]
+	for rc in ROLE_CHOICES:
+		var rid := str(rc[0])
+		var rb := Button.new()
+		rb.toggle_mode = true
+		rb.custom_minimum_size = Vector2(0, 54)
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.text = "%s\n%s" % [str(rc[1]), "已有成品" if _has_bake_output(rid) else "暂无成品"]
+		rb.tooltip_text = "选中 %s 作为烘焙角色；已有成品会立即显示在右侧预览" % str(rc[1])
+		rb.pressed.connect(_on_role_card_pressed.bind(rid))
+		_bake_role_row.add_child(rb)
+		_role_cards[rid] = rb
+	_bake_role_scan = RoleLibrary.scan([])
+	var ext_roles: Dictionary = _bake_role_scan.get("roles", {}) if _bake_role_scan.get("roles", {}) is Dictionary else {}
+	for ex_id_v in ext_roles.keys():
+		var ex_id := String(ex_id_v)
+		if ex_id in _bake_role_ids:
+			continue
+		_bake_role_ids.append(ex_id)
+		var ex_role: Dictionary = ext_roles[ex_id_v] as Dictionary
+		var eb := Button.new()
+		eb.toggle_mode = true
+		eb.custom_minimum_size = Vector2(0, 54)
+		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		eb.text = "%s\n外部角色" % String(ex_role.get("name", ex_id))
+		var w0: Array = ex_role.get("warnings", []) if ex_role.get("warnings", []) is Array else []
+		eb.tooltip_text = "外部角色库：%s（%s，高度 %.2f m，许可 %s）%s" % [ex_id, String(ex_role.get("rig_type", "")), float(ex_role.get("height_m", 1.74)), String((ex_role.get("license", {}) as Dictionary).get("license", "local_only")), ("\n注意：" + String(w0[0])) if not w0.is_empty() else ""]
+		eb.pressed.connect(_on_role_card_pressed.bind(ex_id))
+		_bake_role_row.add_child(eb)
+		_role_cards[ex_id] = eb
+	var cur := _selected_role() if _bake_role_opt != null else "ahe"
+	if not (cur in _bake_role_ids):
+		cur = "ahe"
+	_rebuild_role_opt()
+	select_bake_role(cur)
+	_update_invalid_role_hint()
+
+
+func _on_refresh_roles_pressed() -> void:
+	_rebuild_role_cards()
+	var n_ext := maxi(0, _bake_role_ids.size() - 2)
+	var n_inv := (_bake_role_scan.get("invalid", []) as Array).size() if _bake_role_scan.get("invalid", []) is Array else 0
+	status_message.emit("已刷新角色库：内置 2 个，外部有效 %d 个，未通过校验 %d 个" % [n_ext, n_inv], n_inv > 0)
+
+
+func _update_invalid_role_hint() -> void:
+	if _bake_role_invalid_label == null:
+		return
+	var inv: Array = _bake_role_scan.get("invalid", []) if _bake_role_scan.get("invalid", []) is Array else []
+	if inv.is_empty():
+		_bake_role_invalid_label.text = ""
+		_bake_role_invalid_label.visible = false
+		return
+	var parts: Array = []
+	for it in inv:
+		if it is Dictionary:
+			var idir := String((it as Dictionary).get("dir", ""))
+			var blk: Array = (it as Dictionary).get("blocks", []) if (it as Dictionary).get("blocks", []) is Array else []
+			parts.append("%s：%s" % [idir.get_file(), "；".join(blk.slice(0, 2))])
+	_bake_role_invalid_label.text = "未通过校验：" + " ｜ ".join(parts)
+	_bake_role_invalid_label.visible = true
+
+
 func _on_role_card_pressed(role_id: String) -> void:
 	select_bake_role(role_id)
 	status_message.emit("已选角色：%s；右边可直接看已有成品" % role_id, false)
 
 
 func _refresh_role_cards(active_id: String) -> void:
-	for rc in ROLE_CHOICES:
-		var rid := str(rc[0])
-		var b: Button = _role_cards.get(rid) as Button
+	for rid_v in _role_cards.keys():
+		var rid := String(rid_v)
+		var b: Button = _role_cards.get(rid_v) as Button
 		if b == null:
 			continue
 		var is_on := rid == active_id
 		b.set_pressed_no_signal(is_on)
-		b.text = "%s\n%s" % [str(rc[1]), "已有成品" if _has_bake_output(rid) else "暂无成品"]
+		if rid in ["ahe", "res_gu"]:
+			for rc in ROLE_CHOICES:
+				if str(rc[0]) == rid:
+					b.text = "%s\n%s" % [str(rc[1]), "已有成品" if _has_bake_output(rid) else "暂无成品"]
+					break
 		UiKit.apply_toggle(b, is_on)
 	if _bake_role_status_label != null:
 		var has_out := _has_bake_output(active_id)
-		var rb := str(active_id)
-		for rc in ROLE_CHOICES:
-			if str(rc[0]) == active_id:
-				rb = str(rc[1])
-		_bake_role_status_label.text = ("%s：已有行走图成品，进入页面即可看右边预览；想更新就重新生成。" % rb) if has_out else ("%s：还没有行走图成品，选好清晰度后点下面【一键生成行走图】。" % rb)
+		var rb := _role_display_name(active_id)
+		if active_id in ["ahe", "res_gu"]:
+			_bake_role_status_label.text = ("%s：已有行走图成品，进入页面即可看右边预览；想更新就重新生成。" % rb) if has_out else ("%s：还没有行走图成品，选好清晰度后点下面【一键生成行走图】。" % rb)
+		else:
+			_bake_role_status_label.text = "外部角色 %s：确认右侧完整检查器里已加载正确；点【一键生成行走图】开始烘焙。%s" % [rb, ("已有成品。" if has_out else "暂无成品。")]
 
 
 func _on_bake_full_btn_toggled(on: bool) -> void:
@@ -1530,6 +1614,14 @@ func refresh_character_summary() -> Dictionary:
 	return CsCharacterSummary.rebuild()
 
 
+func set_bake_options(patch: Dictionary) -> void:
+	## 供脚本/测试设置烘焙附加选项（目前支持 assembly_path；空串=自动发现外部角色目录 assembly.json）。
+	if patch.has("assembly_path"):
+		_bake_assembly_path = String(patch["assembly_path"]).strip_edges()
+		if _bake_assembly_edit != null:
+			_bake_assembly_edit.text = _bake_assembly_path
+
+
 func _collect_bake_options() -> Dictionary:
 	var acts := _selected_actions()
 	var frames := {}
@@ -1538,7 +1630,7 @@ func _collect_bake_options() -> Dictionary:
 		frames[str(aid)] = int((_bake_frames[aid] as SpinBox).value)
 	for aid in _bake_fps.keys():
 		fps[str(aid)] = int((_bake_fps[aid] as SpinBox).value)
-	return {
+	var opts := {
 		"actions": acts,
 		"cell": _selected_cell_value(),
 		"directions": 8 if (_bake_dirs_opt != null and _bake_dirs_opt.selected == 1) else 4,
@@ -1554,6 +1646,9 @@ func _collect_bake_options() -> Dictionary:
 		"use_rigged": _bake_use_rig_chk.button_pressed if _bake_use_rig_chk != null else true,
 		"toon_preset": String(_bake_toon_opt.get_item_metadata(_bake_toon_opt.selected)) if (_bake_toon_opt != null and _bake_toon_opt.selected >= 0) else "pbr",
 	}
+	if _bake_assembly_path != "":
+		opts["assembly_path"] = _bake_assembly_path
+	return opts
 
 
 func run_bake() -> Dictionary:

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## v2.9.1（2026-12-21）· v2.9.0 全量修复与收口（v3.0/v3.1 试点闭环）
+
+修复 v2.9.0 复查发现的 P0/P1/P2 缺陷，并把 v3.0/v3.1 从“只有数据层/计划”补到可操作闭环；旧 R1/R2 存档、默认导出与旧断言不放宽，旧证据/旧日志不覆盖。
+
+- **P0**：`character_shadow.gd` 多页影子每页各存 `tex`，`_draw` 按帧经 `active_shadow_page()` 取对应页纹理与 region；`portrait_composer.gd` 小图层默认按原尺寸+offset 合成（`fit_canvas=true` 才缩放整画布），`export_package` 复制 `fallback_image` 进包并检查 `preview.png`（manifest 增 `preview_saved`）；`paperdoll_panel.gd` 静态导出用当前风格/表情/影子且开“导影”时写 `shadow/<方向>.png`，批量状态栏条件与真实导出一致；`toon_preset.gd` shader 增加 `use_alpha/ALPHA=texel.a`，透明贴图保留 alpha 且不画反壳描边。
+- **P1**：`role_library.gd` 整体重写为真实 GLB 校验（网格/蒙皮/骨骼/动画/材质/贴图/透明/三角面/包围盒高度），支持 `height_m`、Mixamo/任意前缀骨名映射、路径穿越与脚本字段拦截、`invalid` 原因；`assembly_spec.gd` 夹紧写 warning、`validate()` 跑 `fit_compatible` 并记 `fit_scale`；新增 `assembly_mount.gd` 实际挂载/染色/挂骨，缺件 block 整份清单并回退底模；`sprite_baker.gd` 接入外部高度、材质缺失统计与 `assembly_path`/自动发现 `assembly.json`；Sculta 新增【刷新角色库】与未通过原因展示、完整检查器「组装清单（可选）」输入与 `set_bake_options({"assembly_path": ...})`；`v22_feature_test.gd` 三处版本断言同步 2.9.1。
+- **P2**：新增 `character_runtime_demo.gd`（导出目录加载/方向动作/影子开关）、`characters/example_lowpoly/`（自制几何低模 CC0，仅验证流程）、`portrait2d/portrait_panel.gd`（载入/表情口型眨眼/预览/导出）、`AUTHOR_GUIDE.md`（2D 部件、3D GLB 与组装、立绘分层、许可隐私、FAQ），打包脚本纳入 `AUTHOR_GUIDE.md`。
+- **实测**：`compile_check` 82/0；`character_studio_v291_fix_test` 72/0；`v29` 81/0、`v30_assembly` 34/0、`v31_portrait` 33/0；R1 六套 `determinism 26/0、formula 63/0、guard 42/0、leg 26/0、part_rules 46/0、schema 43/0`；R2 `formula 61/0、motion 43/0、export 76/0、head_render 9/0`；真窗 `r2_ui` 1280/1920 均 64/0、`r1_ui` 1280/1920 均 95/0；`v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 118/0、`v26_vector3d` 93/0、`v22_feature_test` 145/0；示例低模真窗烘焙与组装自动挂载探针 `ok1=true ok2=true`。日志：`build/stage_studio/character_studio_v3/v291_logs/`。
+- **如实边界**：`artpack_dir_test` 真窗交互等待、`tool_update_test` 依赖联网，未纳入本轮通过结论（沿用旧结论，边界见下）；v3.0/v3.1 仍为试点；示例低模仅验证流程；外部 3D 模型/贴图/立绘素材需自备并遵守许可。
 ## v2.9.0（2026-12-21）· v2.9 统一底座 + v3.0 3D 生产线起步 + v3.1 立绘分层试点
 
 按《CharacterStudio v3.0 全面升级计划书》D1–D8 默认项推进：v2.9 底座全做；v3.0 做外部 3D 角色库、三渲二、扩展动作与组装协议；v3.1 做 2D 立绘分层试点。旧 R1/R2 存档、默认导出 34 文件与旧图集尺寸/耗时不回退，不改游戏源码与旧 NPC 素材。

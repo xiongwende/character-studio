@@ -50,7 +50,7 @@ static func _abs(p: String, base_dir: String = "") -> String:
 
 
 static func make_layer(id: String, file: String, group: String, z: int = 0, offset: Array = [0, 0], default_visible: bool = false) -> Dictionary:
-	return {"id": id, "file": file, "group": group, "z": z, "offset": offset, "default_visible": default_visible, "opacity": 1.0}
+	return {"id": id, "file": file, "group": group, "z": z, "offset": offset, "default_visible": default_visible, "opacity": 1.0, "fit_canvas": false}
 
 
 static func validate(raw: Variant, base_dir: String = "") -> Dictionary:
@@ -115,6 +115,7 @@ static func validate(raw: Variant, base_dir: String = "") -> Dictionary:
 				"id": lid, "file": lfile, "group": lgroup, "z": int(ld.get("z", 0)),
 				"offset": off_arr, "default_visible": bool(ld.get("default_visible", false)),
 				"opacity": clampf(float(ld.get("opacity", 1.0)), 0.0, 1.0),
+				"fit_canvas": bool(ld.get("fit_canvas", false)),
 			})
 	s["layers"] = norm_layers
 	# expressions / visemes / blink：结构校验并检查引用

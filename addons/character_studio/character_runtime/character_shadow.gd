@@ -16,8 +16,7 @@ var current_frame := 0
 var frames := 6
 var runtime_enabled := true
 var visible_by_action := true
-var _export_textures: Dictionary = {}   # direction -> Texture2D
-var _export_pages: Dictionary = {}      # direction -> Array[{tex, frame_start, frame_end, regions}]
+var _export_pages: Dictionary = {}      # direction -> Array[{page, file, frame_start, frame_end, regions, tex}]
 var _fallback_tex: Texture2D = null
 var _fallback_key := ""
 var _filtered_shadow: Dictionary = {}
@@ -39,7 +38,6 @@ func load_from_export(meta: Dictionary, dir_res: String) -> bool:
 	var sh: Dictionary = meta.get("shadow", {}) if meta.get("shadow", {}) is Dictionary else {}
 	shadow_spec = (sh.get("spec", {}) as Dictionary) if sh.get("spec", {}) is Dictionary else ShadowSpec.resolve({})
 	var pages: Dictionary = sh.get("pages", {}) if sh.get("pages", {}) is Dictionary else {}
-	_export_textures.clear()
 	_export_pages.clear()
 	for d in pages.keys():
 		var arr: Array = pages[d] if pages[d] is Array else []
@@ -52,16 +50,18 @@ func load_from_export(meta: Dictionary, dir_res: String) -> bool:
 			if fpath == "":
 				continue
 			var absf := fpath if (fpath.begins_with("res://") or fpath.begins_with("user://")) else ProjectSettings.globalize_path(fpath)
-			var img: Image = null
+			var tex: Texture2D = null
 			if fpath.begins_with("res://") and ResourceLoader.exists(fpath):
-				var t := ResourceLoader.load(fpath) as Texture2D
-				if t != null:
-					_export_textures[d] = t
-			if not _export_textures.has(d) and FileAccess.file_exists(absf):
-				img = Image.load_from_file(absf)
+				tex = ResourceLoader.load(fpath) as Texture2D
+			if tex == null and FileAccess.file_exists(absf):
+				var img := Image.load_from_file(absf)
 				if img != null:
-					_export_textures[d] = ImageTexture.create_from_image(img)
-			plist.append({"page": int(pd.get("page", 1)), "file": fpath, "frame_start": int(pd.get("frame_start", 0)), "frame_end": int(pd.get("frame_end", 0)), "regions": pd.get("regions", [])})
+					tex = ImageTexture.create_from_image(img)
+			plist.append({
+				"page": int(pd.get("page", 1)), "file": fpath, "tex": tex,
+				"frame_start": int(pd.get("frame_start", 0)), "frame_end": int(pd.get("frame_end", 0)),
+				"regions": pd.get("regions", []),
+			})
 		_export_pages[d] = plist
 	# 没有烘出的影子页，但有 ShadowSpec：后续按需回退实时渲染
 	_fallback_tex = null
@@ -90,28 +90,37 @@ func set_shadow_spec(patch: Dictionary) -> void:
 	queue_redraw()
 
 
+func active_shadow_page(direction: String, frame: int) -> Dictionary:
+	## 取该方向、该帧所属的影子页（含 tex 与局部帧号）；没有导出页返回空。
+	if not _export_pages.has(direction):
+		return {}
+	for pi in (_export_pages[direction] as Array):
+		var pd: Dictionary = pi as Dictionary
+		if frame >= int(pd["frame_start"]) and frame <= int(pd["frame_end"]):
+			var regs: Array = pd.get("regions", []) if pd.get("regions", []) is Array else []
+			var local_i: int = frame - int(pd["frame_start"])
+			if local_i < 0 or local_i >= regs.size():
+				return {}
+			return {"page": int(pd.get("page", 0)), "tex": pd.get("tex", null), "local_frame": local_i, "region": regs[local_i], "frame_start": int(pd["frame_start"]), "frame_end": int(pd["frame_end"])}
+	return {}
+
+
 func _draw() -> void:
 	if not visible_by_action:
 		return
 	var mode := String(shadow_spec.get("mode", "vector_ellipse"))
 	if mode == "none":
 		return
-	# 1) 有导出影子页：直接按帧区域画（与角色单格等大，偏移让锚点对齐原点）
-	if _export_textures.has(current_direction) and _export_pages.has(current_direction):
-		var tex: Texture2D = _export_textures[current_direction]
-		var reg := Rect2(0, 0, 0, 0)
-		for pi in (_export_pages[current_direction] as Array):
-			var pd: Dictionary = pi as Dictionary
-			if current_frame >= int(pd["frame_start"]) and current_frame <= int(pd["frame_end"]):
-				var regs: Array = pd.get("regions", []) if pd.get("regions", []) is Array else []
-				var local_i: int = current_frame - int(pd["frame_start"])
-				if local_i >= 0 and local_i < regs.size() and regs[local_i] is Array and (regs[local_i] as Array).size() >= 4:
-					var r: Array = regs[local_i]
-					reg = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
-				break
-		if reg.size.x > 0.0 and tex != null:
-			draw_texture_rect_region(tex, Rect2(-anchor, reg.size), reg)
-			return
+	# 1) 有导出影子页：按当前帧所属页取该页纹理与区域（支持多页图集，如 60fps/高倍率）
+	var pg := active_shadow_page(current_direction, current_frame)
+	if not pg.is_empty():
+		var tex: Texture2D = pg.get("tex", null)
+		var r: Variant = pg.get("region", [])
+		if tex != null and r is Array and (r as Array).size() >= 4:
+			var reg := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+			if reg.size.x > 0.0:
+				draw_texture_rect_region(tex, Rect2(-anchor, reg.size), reg)
+				return
 	# 2) 回退：按 ShadowSpec 实时生成一张软椭圆贴图（缓存到参数变化）
 	var key := "%s|%s|%d|%d|%s|%.2f|%.2f|%.2f|%.2f|%s" % [
 		current_action, current_direction, current_frame, frames,

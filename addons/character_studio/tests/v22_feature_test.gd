@@ -89,9 +89,9 @@ func _finish() -> void:
 
 func _test_core() -> void:
 	_log("=== 1. core 规范化与工具自检 ===")
-	_check(CsPaths.plugin_version() == "2.9.0", "plugin.cfg 为唯一版本源（读到 2.9.0）", "version=" + CsPaths.plugin_version())
+	_check(CsPaths.plugin_version() == "2.9.1", "plugin.cfg 为唯一版本源（读到 2.9.1）", "version=" + CsPaths.plugin_version())
 	var cfg_txt := FileAccess.get_file_as_string(_abs("res://addons/character_studio/plugin.cfg"))
-	_check(cfg_txt.find("version=\"2.9.0\"") >= 0, "plugin.cfg version=2.9.0")
+	_check(cfg_txt.find("version=\"2.9.1\"") >= 0, "plugin.cfg version=2.9.1")
 
 	# 原子写 / JSON 读写
 	var ap := OUT.path_join("atomic_test.txt")
@@ -499,7 +499,7 @@ func _test_ui_and_exports() -> void:
 	wr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wr.size = Vector2(1280, 720)
 	await _frames(8)
-	_check(str(wr.get("PLUGIN_VERSION")) == "2.9.0", "workshop_root.PLUGIN_VERSION 运行时读 plugin.cfg = 2.9.0", str(wr.get("PLUGIN_VERSION")))
+	_check(str(wr.get("PLUGIN_VERSION")) == "2.9.1", "workshop_root.PLUGIN_VERSION 运行时读 plugin.cfg = 2.9.1", str(wr.get("PLUGIN_VERSION")))
 	var diag := str(wr.call("get_tool_diag_text"))
 	_check(diag.find("sha=与基线一致") >= 0, "主壳工具自检文本可用")
 

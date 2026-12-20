@@ -83,12 +83,15 @@ const SCRIPTS: Array[String] = [
 	"res://addons/character_studio/bake3d/role_library.gd",
 	"res://addons/character_studio/bake3d/toon_preset.gd",
 	"res://addons/character_studio/bake3d/assembly_spec.gd",
+	"res://addons/character_studio/bake3d/assembly_mount.gd",
 	# v3.0 运行时组件
 	"res://addons/character_studio/character_runtime/character_sprite.gd",
 	"res://addons/character_studio/character_runtime/character_shadow.gd",
+	"res://addons/character_studio/character_runtime/character_runtime_demo.gd",
 	# v3.1 2D 立绘分层
 	"res://addons/character_studio/portrait2d/portrait_spec.gd",
 	"res://addons/character_studio/portrait2d/portrait_composer.gd",
+	"res://addons/character_studio/portrait2d/portrait_panel.gd",
 ]
 
 func _init() -> void:

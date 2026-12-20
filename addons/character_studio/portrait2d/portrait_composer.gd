@@ -42,8 +42,9 @@ static func compose(spec: Dictionary, base_dir: String, expression: String = "ne
 		if img.get_format() != Image.FORMAT_RGBA8:
 			img.convert(Image.FORMAT_RGBA8)
 		if img.get_size() != canvas.get_size():
-			# 图层按画布声明的尺寸缩放（通常就是同画布 PNG）
-			img.resize(canvas.get_width(), canvas.get_height(), Image.INTERPOLATE_LANCZOS)
+			# 只有显式声明整画布适配（fit_canvas=true）才缩放；否则按原始尺寸 + offset 摆放，避免眼睛/嘴等小图层被拉满整张画布
+			if bool(ld.get("fit_canvas", false)):
+				img.resize(canvas.get_width(), canvas.get_height(), Image.INTERPOLATE_LANCZOS)
 		var off_v: Variant = ld.get("offset", [0, 0])
 		var ox := int((off_v as Array)[0]) if (off_v is Array and (off_v as Array).size() >= 2) else 0
 		var oy := int((off_v as Array)[1]) if (off_v is Array and (off_v as Array).size() >= 2) else 0
@@ -153,6 +154,24 @@ static func export_package(spec: Dictionary, base_dir: String, out_dir: String, 
 			missing.append(String(ld["id"]))
 		if strict_files and not FileAccess.file_exists(src):
 			return {"ok": false, "error": "严格模式缺图层 %s" % String(ld["id"]), "files": []}
+	# 回退图一并复制进包，保证包搬到别处后仍可回退
+	var fb_rel := String(norm.get("fallback_image", ""))
+	if fb_rel != "":
+		var fb_src := _abs_join(base_dir, fb_rel)
+		if FileAccess.file_exists(fb_src):
+			var fb_ext := fb_rel.get_extension().to_lower()
+			if fb_ext == "":
+				fb_ext = "png"
+			var fb_dst_rel := "fallback.%s" % fb_ext
+			if DirAccess.copy_absolute(fb_src, out_abs.path_join(fb_dst_rel)) == OK:
+				norm["fallback_image"] = fb_dst_rel
+				files.append(out_dir.path_join(fb_dst_rel))
+			else:
+				missing.append("fallback_image")
+		else:
+			missing.append("fallback_image")
+			if strict_files:
+				return {"ok": false, "error": "严格模式缺回退图 %s" % fb_rel, "files": []}
 	# 写回新 portrait.json
 	var f := FileAccess.open(out_abs.path_join("portrait.json"), FileAccess.WRITE)
 	if f == null:
@@ -163,9 +182,11 @@ static func export_package(spec: Dictionary, base_dir: String, out_dir: String, 
 	# 预览（默认表情，允许缺层回退）
 	var comp := compose(norm, out_dir, "neutral", "closed", false)
 	var prev_path := out_dir.path_join("preview.png")
+	var preview_saved := false
 	if bool(comp.get("ok", false)):
-		(comp["image"] as Image).save_png(out_abs.path_join("preview.png"))
-		files.append(prev_path)
+		if (comp["image"] as Image).save_png(out_abs.path_join("preview.png")) == OK:
+			preview_saved = true
+			files.append(prev_path)
 	var cf := FileAccess.open(out_abs.path_join("credits.txt"), FileAccess.WRITE)
 	if cf != null:
 		cf.store_string(build_credits(norm))
@@ -175,7 +196,7 @@ static func export_package(spec: Dictionary, base_dir: String, out_dir: String, 
 		"contract_version": PortraitSpec.CONTRACT_VERSION, "character_id": String(norm.get("character_id", "")),
 		"canvas": norm.get("canvas", []), "anchor": norm.get("anchor", []),
 		"layer_count": (norm["layers"] as Array).size(), "copied_layers": copied, "missing_layers": missing,
-		"preview_ok": bool(comp.get("ok", false)), "used_fallback": bool(comp.get("used_fallback", false)),
+		"preview_ok": bool(comp.get("ok", false)), "preview_saved": preview_saved, "used_fallback": bool(comp.get("used_fallback", false)),
 		"warnings": (v.get("warnings", []) as Array) + (comp.get("warnings", []) as Array),
 		"license": String(norm.get("license", "")), "engine": String(norm.get("engine", "layered_png")),
 	}

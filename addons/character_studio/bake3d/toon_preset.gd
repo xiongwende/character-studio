@@ -19,11 +19,16 @@ uniform vec4 base_tint : source_color = vec4(1.0);
 uniform float color_steps = 3.0;
 uniform float shade_floor = 0.62;
 uniform float saturation = 1.0;
+uniform float use_alpha = 0.0;
 void fragment() {
-	vec3 base = texture(albedo_tex, UV).rgb * albedo_color.rgb * base_tint.rgb;
+	vec4 texel = texture(albedo_tex, UV) * albedo_color * base_tint;
+	vec3 base = texel.rgb;
 	float lum = dot(base, vec3(0.299, 0.587, 0.114));
 	base = mix(vec3(lum), base, saturation);
 	ALBEDO = base;
+	if (use_alpha > 0.5) {
+		ALPHA = texel.a;
+	}
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
@@ -98,24 +103,32 @@ static func apply(inst: Node, preset_id: String, extra_tint: Color = Color(1, 1,
 			sm.shader = toon_shader
 			var albedo_col := Color(0.78, 0.74, 0.68)
 			var albedo_tex: Texture2D = null
+			var transparent := false
 			if src is StandardMaterial3D:
 				var stdm: StandardMaterial3D = src as StandardMaterial3D
 				albedo_col = stdm.albedo_color
 				albedo_tex = stdm.albedo_texture
+				transparent = stdm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+				if not transparent and albedo_tex != null:
+					transparent = _texture_has_alpha(albedo_tex)
 			elif src is ShaderMaterial:
 				var old_sm: ShaderMaterial = src as ShaderMaterial
 				if old_sm.get_shader_parameter("albedo_color") != null:
 					albedo_col = old_sm.get_shader_parameter("albedo_color")
 				if old_sm.get_shader_parameter("albedo_tex") != null:
 					albedo_tex = old_sm.get_shader_parameter("albedo_tex")
+				if albedo_tex != null:
+					transparent = _texture_has_alpha(albedo_tex)
 			sm.set_shader_parameter("albedo_color", albedo_col)
 			sm.set_shader_parameter("base_tint", p["tint"] * extra_tint)
 			sm.set_shader_parameter("color_steps", float(p["steps"]))
 			sm.set_shader_parameter("shade_floor", float(p["shade_floor"]))
 			sm.set_shader_parameter("saturation", float(p["sat"]))
+			sm.set_shader_parameter("use_alpha", 1.0 if transparent else 0.0)
 			if albedo_tex != null:
 				sm.set_shader_parameter("albedo_tex", albedo_tex)
-			if outline_shader != null:
+			# 透明/半透明贴图（发片、睫毛、薄纱）保留 alpha；反壳描边只给不透明表面，避免在透明面片外画出方框
+			if outline_shader != null and not transparent:
 				var om := ShaderMaterial.new()
 				om.shader = outline_shader
 				om.set_shader_parameter("outline_width", float(p["outline"]))
@@ -127,3 +140,19 @@ static func apply(inst: Node, preset_id: String, extra_tint: Color = Color(1, 1,
 		if did_any:
 			applied_meshes += 1
 	return {"ok": true, "applied": applied_meshes, "surfaces": surfaces, "preset": preset_id}
+
+
+static func _texture_has_alpha(tex: Texture2D) -> bool:
+	if tex == null:
+		return false
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return false
+	if img.detect_alpha() == Image.ALPHA_NONE:
+		return false
+	# 全不透明 alpha 不切透明管线；有任意半透明/透明像素才启用
+	for y in range(0, img.get_height(), maxi(1, img.get_height() / 32)):
+		for x in range(0, img.get_width(), maxi(1, img.get_width() / 32)):
+			if img.get_pixel(x, y).a < 0.999:
+				return true
+	return false

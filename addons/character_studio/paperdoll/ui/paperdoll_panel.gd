@@ -1377,7 +1377,7 @@ func _on_export_all_pressed() -> void:
 				total_files += int((it as Dictionary).get("files", 0))
 		_set_status("已导出全部 %d 个动作到 %s（%d×，%d 帧 @%dfps，共 %d 个文件；每个动作含 4 向逐帧 + 精灵表 + .tres + .tscn + frames_meta.json%s）" % [
 			done.size(), String(r.get("base_dir", "")), _export_scale_value(), _cur_frames(), _cur_fps(), total_files,
-			(" + 独立影子层" if _shadow_preview else "")
+			(" + 独立影子层" if (_shadow_preview and _shadow_export) else "")
 		], false)
 	else:
 		var msg := "导出全部动作未完成：成功 %d 个，失败 %d 个" % [done.size(), failed.size()]
@@ -1646,8 +1646,12 @@ func export_static_preview() -> String:
 		_set_status("导出失败：建不了目录 %s" % dir, true)
 		return ""
 	var imgs := {}
+	var want_shadow_layer: bool = _shadow_preview and _shadow_export
+	if want_shadow_layer:
+		DirAccess.make_dir_recursive_absolute(dir_abs.path_join("shadow"))
 	for d in DIRS:
-		var img: Image = CharacterRenderer.render(_spec, d, {"scale": 2, "supersample": 2})
+		# 静态导出与界面预览共用当前风格/表情（默认 xuanzhi/neutral 时输出逐像素不变）
+		var img: Image = CharacterRenderer.render(_spec, d, _visual_options({"scale": 2, "supersample": 2}))
 		if img == null or img.is_empty():
 			_set_status("导出失败：%s 方向渲染为空" % d, true)
 			return ""
@@ -1656,6 +1660,10 @@ func export_static_preview() -> String:
 		if e != OK:
 			_set_status("导出失败：写不进 %s.png（错误码 %d）" % [d, e], true)
 			return ""
+		if want_shadow_layer:
+			var sh: Image = ShadowRenderer.render_shadow(_spec, d, {"scale": 2, "action": "", "frame": 0, "frames": 6})
+			if sh != null and not sh.is_empty():
+				sh.save_png(dir_abs.path_join("shadow/%s.png" % d))
 	# 2×2 预览拼图
 	var cw: int = (imgs["down"] as Image).get_width()
 	var ch: int = (imgs["down"] as Image).get_height()
@@ -1679,7 +1687,7 @@ func export_static_preview() -> String:
 	fj.close()
 	var fn := FileAccess.open(dir_abs.path_join("preview_notes.txt"), FileAccess.WRITE)
 	if fn != null:
-		fn.store_string("随机人物工坊 R1 静态预览（不含动画帧、影子图、批量抽屉、完整角色包）\n母版：%s\n种子：%d · 第 %d 批\n指纹：%s\n文件：down/up/left/right.png（384×576，透明底）、preview.png（2×2，宣纸底）、character_spec.json\n默认区间：%s · 解除：%s\n" % [arch, int(_spec.get("seed", 0)), int(_spec.get("batch_index", 0)), h, "开" if bool(_spec.get("guard_default", true)) else "关", str(_spec.get("unlocked", []))])
+		fn.store_string("随机人物工坊 R2.9.1 静态预览（不含动画帧；身体图不含影子图，独立影子层按“导影”开关输出）\n母版：%s\n种子：%d · 第 %d 批\n指纹：%s\n文件：down/up/left/right.png（384×576，透明底）、preview.png（2×2，宣纸底）、character_spec.json%s\n风格：%s · 表情：%s\n默认区间：%s · 解除：%s\n" % [arch, int(_spec.get("seed", 0)), int(_spec.get("batch_index", 0)), h, ("、shadow/<方向>.png" if want_shadow_layer else ""), _style_preset, _expression_id, "开" if bool(_spec.get("guard_default", true)) else "关", str(_spec.get("unlocked", []))])
 		fn.close()
 	_last_export_dir = dir
 	return dir

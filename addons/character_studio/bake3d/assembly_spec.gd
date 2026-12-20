@@ -78,7 +78,11 @@ static func validate(asm: Variant, base_dir: String = "", strict_files: bool = f
 					fnorm[String(fk)] = float(fit[fk])
 				else:
 					fnorm[String(fk)] = float(fit[fk])
-		out["body"] = {"id": bid, "file": bfile, "fit": _clamp_body_fit(fnorm), "palette": bd.get("palette", {})}
+		var clamped_fit := _clamp_body_fit(fnorm)
+		for fk2 in clamped_fit.keys():
+			if absf(float(clamped_fit[fk2]) - float(fnorm.get(fk2, clamped_fit[fk2]))) > 0.0001:
+				warnings.append("body.fit.%s=%.3f 超出允许范围，已夹到 %.3f（请修正组装清单）" % [String(fk2), float(fnorm.get(fk2, 0.0)), float(clamped_fit[fk2])])
+		out["body"] = {"id": bid, "file": bfile, "fit": clamped_fit, "palette": bd.get("palette", {})}
 	# parts
 	var parts_in: Variant = d.get("parts", {})
 	if not (parts_in is Dictionary):
@@ -141,6 +145,17 @@ static func validate(asm: Variant, base_dir: String = "", strict_files: bool = f
 	for sl2 in ["hair", "outfit", "shoes", "accessory"]:
 		if out["parts"].has(sl2) and out["parts"][sl2] is Dictionary and not (out["parts"][sl2] as Dictionary).is_empty():
 			chosen[sl2] = out["parts"][sl2]
+	# 参数适配：validate 必须真正跑 fit_compatible，不能只手写外观检查
+	if out.get("body", {}) is Dictionary and (out["body"] as Dictionary).get("fit", {}) is Dictionary:
+		for sl_fit in chosen.keys():
+			var p_fit: Dictionary = chosen[sl_fit]
+			var fc_v := fit_compatible(out["body"]["fit"], p_fit)
+			p_fit["fit_scale"] = float(fc_v.get("fit_scale", 1.0))
+			if not bool(fc_v.get("ok", true)):
+				for rr in (fc_v.get("reasons", []) as Array):
+					blocks.append("适配失败（%s）：%s" % [String(sl_fit), String(rr)])
+			elif absf(float(fc_v.get("fit_scale", 1.0)) - 1.0) > 0.0001:
+				warnings.append("部件 %s 按体型参数自动缩放 %.2f×" % [String(p_fit.get("id", "")), float(fc_v.get("fit_scale", 1.0))])
 	var seen_pairs: Dictionary = {}
 	for s1 in chosen.keys():
 		var p1: Dictionary = chosen[s1]

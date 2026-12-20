@@ -1,0 +1,21 @@
+{
+  "id": "example_lowpoly",
+  "name": "示例低模·流程验证",
+  "source_file": "example_lowpoly.glb",
+  "scale": 1.0,
+  "height_m": 1.80,
+  "up_axis": "y",
+  "forward_axis": "-z",
+  "pivot": "feet",
+  "rig_type": "static",
+  "actions": {},
+  "license": {
+    "license": "CC0-1.0",
+    "author": "CharacterStudio 自制示例（几何体拼装）",
+    "source_url": "https://github.com/xiongwende/character-studio",
+    "commercial_ok": true,
+    "attribution_required": false,
+    "version": "1"
+  },
+  "notes": "由插件内 make_example 脚本生成的几何低模，仅用于验证外部角色库真校验→静态烘焙→四向行走导出全流程，不代表美术成品。"
+}

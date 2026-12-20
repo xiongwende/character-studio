@@ -1,8 +1,15 @@
-# CharacterStudio · 国风 2.5D 工坊（v2.9.0）
+# CharacterStudio · 国风 2.5D 工坊（v2.9.1）
 
 Godot 4.8 编辑器插件：左侧竖导航 + 顶部栏 + 底部任务条的统一工作台，包含 **角色工坊 / 舞台工坊 / 资源包·提示词（ArtPack）/ 建模·烘焙（① 3D 建模 + ② 3D→2D 烘焙 + ③ 矢量设定（可选））/ 随机人物工坊（独立第五入口）** 五个工坊，另有 30 秒使用指南、可选的【AI 生成】通用接口与【工具自检】。
 详细图文说明见仓库 `docs/21-国风2.5D工坊插件使用说明.md`；v2.5/v2.6 任务书与进度见仓库上级计划书（不随 zip 分发）。
 
+## v2.9.1 修复与收口（2026-12-21，v2.9.0 的 bug 修复 + v3.0/v3.1 试点闭环）
+
+- **P0 修复**：`CharacterShadow` 多页影子页每页各自保存纹理，按当前帧所属页取图，60fps/高倍率多页影子不再只剩最后一页；`PortraitComposer` 小图层默认不再被拉伸到整画布（仅 `fit_canvas=true` 才缩放），缺层回退 `fallback_image` 一并复制进导出包并检查 `preview.png` 保存结果（manifest 记 `preview_saved`）；随机人物工坊静态导出套用当前风格/表情/影子，开“导影”时真输出 `shadow/<方向>.png`，批量状态栏不再误报；三渲二透明贴图保留 alpha 且透明表面不画反壳描边。
+- **P1 校验与闭环**：`RoleLibrary` 用 GLTFDocument 真实加载 GLB（网格/蒙皮/骨骼/动画/材质/贴图/透明/三角面/包围盒高度），支持 `height_m` 与 Mixamo/通用前缀骨名映射，禁止路径穿越与脚本字段，`invalid` 给出原因；Sculta 新增【刷新角色库】重建角色卡/下拉并列出未通过原因，完整检查器新增可选「组装清单」输入（空=自动发现外部角色目录 `assembly.json`）；`AssemblySpec.validate` 记录夹紧 warning、实跑 `fit_compatible` 并写 `fit_scale`；新增 `AssemblyMount` 真实挂载/染色/挂骨（缺件按 block 拦截整份清单并回退纯底模，写 manifest）；`SpriteBaker` 记录 `height_m/applied_height/material_missing/glb_info/assembly`。
+- **P2 收口**：新增运行时示例 `CharacterRuntimeDemo`（加载导出目录、方向/动作、影子开关）、示例低模角色包 `characters/example_lowpoly/`（几何拼装 CC0，仅验证流程）、立绘画板 `PortraitPanel`、`AUTHOR_GUIDE.md`；README/CHANGELOG/THIRD_PARTY_NOTICES 与版本号同步 2.9.1。
+- **实测**：`compile_check` 82/0；新增 `character_studio_v291_fix_test` 72/0；旧回归 `v29` 81/0、`v30_assembly` 34/0、`v31_portrait` 33/0、R1 六套 `26/63/42/26/46/43` 全 0 失败、R2 `formula 61/0、motion 43/0、export 76/0、head_render 9/0`；真窗 `r2_ui` 1280/1920 均 64/0、`r1_ui` 1280/1920 均 95/0；`v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 118/0、`v26_vector3d` 93/0、`v22_feature_test` 145/0；真窗实测示例低模烘焙（高度 1.8m、材质 8、国风平涂）与 `assembly.json` 自动挂载染色成功。日志在 `build/stage_studio/character_studio_v3/v291_logs/`。`artpack_dir_test`、`tool_update_test` 边界见 CHANGELOG。
+- **如实边界**：v3.0/v3.1 仍为试点/预览，不是正式 3D 美术库或 Live2D 生成器；不含内置 3D 发/衣模型库与逐顶点几何穿模检测；示例低模仅验证流程；`material_missing` 在“有材质但无贴图”时也会置真以提示纯色风险。
 ## v2.9.0 新增（v2.9 底座 + v3.0 3D 起步 + v3.1 立绘分层试点，2026-12-21）
 
 - **修用户反馈的三个点**：侧视短发/盘发后脑与后颈加底层发片（限制脸后安全带，不再露后脑肤色也不侵入脸颊）；腰带正面腰结+长垂带、背面镜像腰结+短垂带+后腰压线/中缝；PNG 保存偶发失败走 buffer 兜底。

@@ -21,6 +21,8 @@ const Ctex := preload("res://addons/character_studio/core/ctex_writer.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 const RoleLibrary := preload("res://addons/character_studio/bake3d/role_library.gd")
 const ToonPreset := preload("res://addons/character_studio/bake3d/toon_preset.gd")
+const AssemblySpec := preload("res://addons/character_studio/bake3d/assembly_spec.gd")
+const AssemblyMount := preload("res://addons/character_studio/bake3d/assembly_mount.gd")
 const DEFAULT_OUT_DIR := "res://build/stage_studio/sprite_bake"
 ## Godot 直接 load 的即用产物目录（不能放 build/：build/.gdignore 会阻止 PNG 导入，SpriteFrames 会加载失败）
 const DEFAULT_GODOT_ASSET_ROOT := "res://assets/art/character_studio_bake"
@@ -109,6 +111,8 @@ var _role_library_extra_dir := ""
 var _external_role: Dictionary = {}
 var _toon_stats: Dictionary = {}
 var _strict_license := false
+var _assembly_path := ""
+var _assembly_result: Dictionary = {}
 
 
 func _ready() -> void:
@@ -211,6 +215,7 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 # 导致 _mount_glb 写入的三渲二统计与外部队列元数据对 bake() 的 manifest 不可见。
 	_external_role = {}
 	_toon_stats = {}
+	_assembly_result = {}
 	# 0) 外部角色库：<角色库根>/<id>/character.json + GLB（不覆盖内置 ahe/res_gu，命中才走）
 	if role_id != "":
 		var ext: Dictionary = RoleLibrary.find_role(role_id, _role_library_extra_dir, _strict_license)
@@ -223,10 +228,17 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 				ii0["source"] = "external_glb"
 				ii0["external_role"] = ext
 				ii0["license"] = ext.get("license", {})
-				if float(ext.get("scale", 1.0)) != 1.0 and _model_holder.get_child_count() > 0:
-					var last := _model_holder.get_child(_model_holder.get_child_count() - 1)
-					if last is Node3D:
-						(last as Node3D).scale *= float(ext.get("scale", 1.0))
+				# 高度：_fit_node 已归一为 1.74m；外部角色按 height_m/1.74 叠加，scale 仍作为倍率
+				var hm_ext := float(ext.get("height_m", 1.74))
+				var height_mult := hm_ext / 1.74
+				var sc_ext := float(ext.get("scale", 1.0))
+				if (absf(height_mult - 1.0) > 0.0001 or absf(sc_ext - 1.0) > 0.0001) and _model_holder.get_child_count() > 0:
+					var last_h := _model_holder.get_child(_model_holder.get_child_count() - 1)
+					if last_h is Node3D:
+						(last_h as Node3D).scale *= height_mult * sc_ext
+				ii0["applied_height"] = hm_ext * sc_ext
+				ii0["height"] = hm_ext * sc_ext
+				ii0["material_missing"] = bool(ext.get("material_missing", false))
 				# 外部角色动作映射：把 character.json 的 actions.clip 映射到已找到的 AnimationPlayer 片段
 				if ext.get("actions", {}) is Dictionary and _anim_player != null:
 					for aid_ext in (ext["actions"] as Dictionary).keys():
@@ -240,7 +252,9 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 						for a_ext2 in ACTIONS:
 							if str(_anim_clips.get(str(a_ext2["id"]), "")) != "":
 								_model_kind = "rigged_skeletal_clips"
-								break
+							break
+				# 可选 3D 组装清单：显式 assembly_path，或外部角色目录下自动发现 assembly.json
+				_apply_assembly()
 				return ii0
 			_external_role = {}
 	# 1) 外部 GLB 槽优先（用户可手动放带动画或不带骨骼的 GLB 覆盖）
@@ -287,6 +301,37 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 			info["height"] = 1.74
 			return info
 	return info
+
+
+func _apply_assembly() -> void:
+	## 加载并挂载 assembly.json 部件（body 已由外部角色 GLB 挂好）。失败只记录，不回滚底模。
+	var path := _assembly_path
+	var base_dir := ""
+	if path == "" and not _external_role.is_empty():
+		var rd := String(_external_role.get("dir", ""))
+		if rd != "":
+			var cand := rd.path_join("assembly.json")
+			if FileAccess.file_exists(ProjectSettings.globalize_path(cand)) or FileAccess.file_exists(cand):
+				path = cand
+	if path == "":
+		return
+	base_dir = path.get_base_dir()
+	var abs_p := path if not (path.begins_with("res://") or path.begins_with("user://")) else ProjectSettings.globalize_path(path)
+	if not FileAccess.file_exists(abs_p):
+		_assembly_result = {"ok": false, "blocks": ["组装清单不存在：%s" % path], "warnings": [], "mounted": [], "skipped": []}
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(abs_p))
+	var v := AssemblySpec.validate(parsed, base_dir, true)
+	if not bool(v.get("ok", false)):
+		_assembly_result = {"ok": false, "blocks": v.get("blocks", []), "warnings": v.get("warnings", []), "mounted": [], "skipped": []}
+		return
+	var norm: Dictionary = v.get("normalized", {})
+	var mr := AssemblyMount.mount_parts(_model_holder, norm, base_dir, _toon_preset, _toon_tint)
+	_assembly_result = {
+		"ok": bool(mr.get("ok", false)), "blocks": [], "warnings": (v.get("warnings", []) as Array) + (mr.get("warnings", []) as Array),
+		"mounted": mr.get("mounted", []), "skipped": mr.get("skipped", []), "colors_applied": int(mr.get("colors_applied", 0)),
+		"path": path,
+	}
 
 
 func _mount_glb(res_path: String, role_id: String, rig_rotation_deg: float = 0.0) -> Dictionary:
@@ -668,6 +713,7 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 	_toon_preset = String(cfg.get("toon_preset", "pbr"))
 	_toon_tint = cfg.get("toon_tint_color", Color(1, 1, 1))
 	_role_library_extra_dir = String(opts.get("role_library_dir", ""))
+	_assembly_path = String(opts.get("assembly_path", ""))
 	_strict_license = bool(cfg.get("strict_license", false))
 	_external_role = {}
 	var info := _load_role_model(role_id, bool(opts.get("use_rigged", true)))
@@ -856,10 +902,14 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		"sprite_frames_copy": sf_res_copy if bool(sf_build.get("ok", false)) else "",
 		"toon_preset": _toon_preset,
 		"toon": _toon_stats.duplicate(),
+		"assembly": _assembly_result.duplicate(true),
 		"external_role": {
 			"id": String(_external_role.get("id", "")), "source_file": String(_external_role.get("source_file", "")),
 			"rig_type": String(_external_role.get("rig_type", "")), "actions": _external_role.get("actions", {}),
 			"license": _external_role.get("license", {}), "warnings": _external_role.get("warnings", []),
+			"height_m": float(_external_role.get("height_m", 1.74)), "applied_height": float(info.get("applied_height", _external_role.get("applied_height", 1.74))),
+			"material_missing": bool(_external_role.get("material_missing", false)),
+			"glb_info": _external_role.get("glb_info", {}),
 		} if not _external_role.is_empty() else {},
 		"license": _external_role.get("license", {}) if not _external_role.is_empty() else {},
 		"godot_asset_dir": godot_dir,
@@ -900,6 +950,7 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		"clip_map": _anim_clips.duplicate(),
 		"toon_preset": _toon_preset,
 		"toon": _toon_stats.duplicate(),
+		"assembly": _assembly_result.duplicate(true),
 		"external_role": _external_role.duplicate(true),
 		"license": _external_role.get("license", {}) if not _external_role.is_empty() else {},
 		"alpha_probe": rendered.get("alpha_probe", {}),
