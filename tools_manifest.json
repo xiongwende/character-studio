@@ -1,30 +1,94 @@
 {
-  "schema": 1,
-  "note": "CharacterStudio v2.2 工具自检基线（Windows x64 本机实测记录）。node.exe 路径因机器而异，不强制 sha；外部工具只通过独立进程调用，不随 zip 分发。",
+  "schema": 2,
+  "note": "CharacterStudio v2.3 外部工具锁与更新源清单（Windows x64 本机基线）。外部工具只通过独立进程调用；自动更新只下载稳定版到 tools/_staging，校验摘要并冒烟测试通过后才替换，旧版备份在 tools/_backups 可回滚；不把第三方代码打进插件或发布 zip。",
+  "update": {
+    "default_mode": "notify",
+    "channel": "stable",
+    "staging_root": "res://tools/_staging",
+    "backup_root": "res://tools/_backups",
+    "state_path": "user://character_studio_tool_updates.json"
+  },
   "tools": {
+    "node": {
+      "label": "Node.js（运行 Sculta CLI）",
+      "required_version": ">=18",
+      "sha256": "",
+      "license": "MIT",
+      "source": "nodejs.org 官方 Windows 安装包",
+      "update_kind": "notify_only",
+      "install_hint": "安装 Node.js 到 C:/Program Files/nodejs/node.exe，或设环境变量 CS_NODE_EXE 指向 node.exe"
+    },
     "sculta": {
+      "label": "Sculta（建模内核，GPL-3.0，仅独立进程）",
       "required_version": "0.4.7",
       "sha256": "3e81e9713c6b24975678a91a17109dc3752e17c792ae3933fd199452f8088db9",
       "license": "GPL-3.0-or-later",
-      "source": "npm sculta-3d（归入 tools/sculta/npm/node_modules/sculta-3d/）"
+      "source": "npm sculta-3d（github.com/wrong-nebula/sculta）",
+      "update_kind": "npm",
+      "update": {
+        "kind": "npm",
+        "package": "sculta-3d",
+        "metadata_url": "https://registry.npmjs.org/sculta-3d/latest",
+        "install_dir": "res://tools/sculta/npm/node_modules/sculta-3d",
+        "binary_rel": "bin/sculta.mjs",
+        "license_rel": "LICENSE",
+        "version_file": "package.json",
+        "version_field": "version",
+        "archive_type": "tgz",
+        "allowed_hosts": ["registry.npmjs.org"],
+        "smoke_kind": "sculta",
+        "tested_versions": ["0.4.7"]
+      },
+      "install_hint": "把 sculta-3d npm 包放到 tools/sculta/npm/node_modules/sculta-3d/（含 bin/sculta.mjs）；或在工具自检里一键升级"
     },
     "hullyeah": {
+      "label": "Hullyeah（网格处理 + 碰撞壳，MIT/Apache-2.0）",
       "required_version": "0.4.0",
       "sha256": "815a1af1fdb79a11d5b805305c57daa8192bc49c9f3bdfc62ee0b84e2564dbf2",
       "license": "MIT / Apache-2.0",
-      "source": "Hullyeah v0.4.0 Windows x86_64 release"
+      "source": "Hullyeah v0.4.0 Windows x86_64 release（github.com/wrong-nebula/hullyeah）",
+      "update_kind": "github_release",
+      "update": {
+        "kind": "github_release",
+        "repo": "wrong-nebula/hullyeah",
+        "api_url": "https://api.github.com/repos/wrong-nebula/hullyeah/releases/latest",
+        "asset_pattern": "^hullyeah-v.*-windows-x86_64\\.zip$",
+        "install_dir": "res://tools/ecosystem/hullyeah/current",
+        "legacy_dirs": ["res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64"],
+        "binary_rel": "hullyeah.exe",
+        "license_rel": "LICENSE",
+        "version_args": ["--version"],
+        "archive_type": "zip",
+        "allowed_hosts": ["github.com"],
+        "smoke_kind": "hullyeah",
+        "tested_versions": ["0.4.0"]
+      },
+      "install_hint": "把 hullyeah-v0.4.0-windows-x86_64/ 放到 tools/ecosystem/hullyeah/；或在工具自检里一键升级到 current/"
     },
     "bonedry": {
+      "label": "BoneDry（真骨骼绑定/动画，MIT，仅独立进程）",
       "required_version": "0.2.0",
       "sha256": "78b1a8374aa6a68ed1916c2692244fa3c2605210a98c7aa05f90379ea17a0769",
       "license": "MIT",
-      "source": "BoneDry 0.2.0 Windows x86_64 release（target/x86_64-pc-windows-msvc/release/bonedry.exe）"
-    },
-    "node": {
-      "required_version": ">=18",
-      "sha256": "",
-      "license": "MIT（Node.js 自带 LICENSE）",
-      "source": "nodejs.org 官方 Windows 安装包"
+      "source": "BoneDry 0.2.0 Windows x86_64 release（github.com/wrong-nebula/bonedry）",
+      "update_kind": "github_release",
+      "update": {
+        "kind": "github_release",
+        "repo": "wrong-nebula/bonedry",
+        "api_url": "https://api.github.com/repos/wrong-nebula/bonedry/releases/latest",
+        "asset_pattern": "^bonedry-windows-x86_64\\.zip$",
+        "install_dir": "res://tools/ecosystem/bonedry/current",
+        "legacy_dirs": ["res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release"],
+        "binary_rel": "bonedry.exe",
+        "license_rel": "LICENSE",
+        "legacy_license_rel": "README.md",
+        "version_args": ["--version"],
+        "archive_type": "zip",
+        "allowed_hosts": ["github.com"],
+        "smoke_kind": "bonedry",
+        "tested_versions": ["0.2.0"]
+      },
+      "install_hint": "把 BoneDry Windows release（bonedry.exe）放到 tools/ecosystem/bonedry/；或在工具自检里一键升级到 current/"
     }
   }
 }

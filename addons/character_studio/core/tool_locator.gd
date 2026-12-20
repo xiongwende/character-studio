@@ -16,8 +16,12 @@ const SCULTA_PKG := "res://tools/sculta/npm/node_modules/sculta-3d/package.json"
 const SCULTA_LICENSE := "res://tools/sculta/npm/node_modules/sculta-3d/LICENSE"
 const HULLYEAH_EXE := "res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64/hullyeah.exe"
 const HULLYEAH_LICENSE := "res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64/LICENSE"
+const HULLYEAH_CURRENT_EXE := "res://tools/ecosystem/hullyeah/current/hullyeah.exe"
+const HULLYEAH_CURRENT_LICENSE := "res://tools/ecosystem/hullyeah/current/LICENSE"
 const BONEDRY_EXE := "res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/bonedry.exe"
 const BONEDRY_README := "res://tools/ecosystem/bonedry/README.md"
+const BONEDRY_CURRENT_EXE := "res://tools/ecosystem/bonedry/current/bonedry.exe"
+const BONEDRY_CURRENT_LICENSE := "res://tools/ecosystem/bonedry/current/LICENSE"
 const TOOLS_MANIFEST := "res://addons/character_studio/tools_manifest.json"
 
 
@@ -39,15 +43,34 @@ static func _annotate(item: Dictionary, expected: Dictionary) -> Dictionary:
 	else:
 		item["sha_match"] = bool(item.get("exists", false)) and cur_sha == exp_sha
 	var cv := str(item.get("version", ""))
+	item["newer_than_baseline"] = false
 	item["version_match"] = null
 	if cv != "" and exp_ver != "":
 		var need := exp_ver.trim_prefix(">=").trim_prefix("=").strip_edges()
 		if exp_ver.begins_with(">="):
 			# 仅数字版本粗略比较（node v22.11.0 / hullyeah 0.4.0）
 			item["version_match"] = _version_ge(cv, need)
+		elif not exp_ver.begins_with(">=") and _version_cmp(cv, need) > 0:
+			# v2.3 自动更新：已升级到比基线更新的版本，版本视为匹配；sha256 由更新历史/摘要校验负责
+			item["newer_than_baseline"] = true
+			item["version_match"] = true
+			item["sha_match"] = null
 		else:
 			item["version_match"] = cv.contains(need)
 	return item
+
+
+static func _version_cmp(have: String, need: String) -> int:
+	var a := _ver_nums(have)
+	var b := _ver_nums(need)
+	for i in range(maxi(a.size(), b.size())):
+		var x := int(a[i]) if i < a.size() else 0
+		var y := int(b[i]) if i < b.size() else 0
+		if x > y:
+			return 1
+		if x < y:
+			return -1
+	return 0
 
 
 static func _version_ge(have: String, need: String) -> bool:
@@ -140,27 +163,33 @@ static func inspect() -> Array:
 		"license_path": CsPaths.abs(SCULTA_LICENSE), "license_exists": FileAccess.file_exists(CsPaths.abs(SCULTA_LICENSE)),
 		"install_hint": "把 sculta-3d npm 包放到 tools/sculta/npm/node_modules/sculta-3d/（含 bin/sculta.mjs）",
 	})
-	# Hullyeah
-	var h_abs := CsPaths.abs(HULLYEAH_EXE)
+	# Hullyeah（优先 v2.3 自动更新的 current/，缺失时回退旧版目录）
+	var h_res := HULLYEAH_CURRENT_EXE if FileAccess.file_exists(CsPaths.abs(HULLYEAH_CURRENT_EXE)) else HULLYEAH_EXE
+	var h_lic_res := HULLYEAH_CURRENT_LICENSE if FileAccess.file_exists(CsPaths.abs(HULLYEAH_CURRENT_LICENSE)) else HULLYEAH_LICENSE
+	var h_abs := CsPaths.abs(h_res)
 	var h_ok := FileAccess.file_exists(h_abs)
 	out.append({
 		"id": "hullyeah", "label": "Hullyeah（网格处理 + 碰撞壳，MIT/Apache-2.0）", "exists": h_ok,
 		"path": h_abs, "version": _first_line_version(h_abs) if h_ok else "", "required_version": "0.4.0",
 		"bytes": _file_info(h_abs)["bytes"], "sha256": _file_info(h_abs)["sha256"],
-		"license_path": CsPaths.abs(HULLYEAH_LICENSE), "license_exists": FileAccess.file_exists(CsPaths.abs(HULLYEAH_LICENSE)),
-		"install_hint": "把 hullyeah-v0.4.0-windows-x86_64/ 放到 tools/ecosystem/hullyeah/",
+		"license_path": CsPaths.abs(h_lic_res), "license_exists": FileAccess.file_exists(CsPaths.abs(h_lic_res)),
+		"install_hint": "把 hullyeah-v0.4.0-windows-x86_64/ 放到 tools/ecosystem/hullyeah/；或在工具自检里一键升级",
 	})
-	# BoneDry
-	var b_abs := CsPaths.abs(BONEDRY_EXE)
+	# BoneDry（优先 current/，缺失时回退旧版目录）
+	var b_res := BONEDRY_CURRENT_EXE if FileAccess.file_exists(CsPaths.abs(BONEDRY_CURRENT_EXE)) else BONEDRY_EXE
+	var b_lic_res := BONEDRY_CURRENT_LICENSE if FileAccess.file_exists(CsPaths.abs(BONEDRY_CURRENT_LICENSE)) else BONEDRY_README
+	var b_abs := CsPaths.abs(b_res)
 	var b_ok := FileAccess.file_exists(b_abs)
 	var b_license_note := "本地仅随 README/SKILL 标注 MIT，未附 LICENSE 文本；归属见 THIRD_PARTY_NOTICES.md"
+	if b_lic_res == BONEDRY_CURRENT_LICENSE:
+		b_license_note = "current/ 更新目录内 MIT LICENSE 文本"
 	out.append({
 		"id": "bonedry", "label": "BoneDry（真骨骼绑定/动画，MIT，仅独立进程）", "exists": b_ok,
 		"path": b_abs, "version": _first_line_version(b_abs) if b_ok else "", "required_version": "0.2.0",
 		"bytes": _file_info(b_abs)["bytes"], "sha256": _file_info(b_abs)["sha256"],
-		"license_path": CsPaths.abs(BONEDRY_README), "license_exists": FileAccess.file_exists(CsPaths.abs(BONEDRY_README)),
+		"license_path": CsPaths.abs(b_lic_res), "license_exists": FileAccess.file_exists(CsPaths.abs(b_lic_res)),
 		"license_note": b_license_note,
-		"install_hint": "把 BoneDry Windows release（bonedry.exe）放到 tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/",
+		"install_hint": "把 BoneDry Windows release（bonedry.exe）放到 tools/ecosystem/bonedry/；或在工具自检里一键升级",
 	})
 	var exp: Dictionary = expected_records()
 	var out2: Array = []
@@ -180,7 +209,9 @@ static func diagnosis_text() -> String:
 		var mark := "OK" if bool(it["exists"]) else "缺失"
 		var lic := "许可文本=有" if bool(it["license_exists"]) else "许可文本=无"
 		var sha_note := "sha=未记录"
-		if it.get("sha_match", null) != null:
+		if bool(it.get("newer_than_baseline", false)):
+			sha_note = "sha=已升级版本（基线仅锁旧版）"
+		elif it.get("sha_match", null) != null:
 			sha_note = "sha=与基线一致" if bool(it["sha_match"]) else "sha=与基线不一致!"
 		var ver_note := ""
 		if it.get("version_match", null) != null and not bool(it["version_match"]):

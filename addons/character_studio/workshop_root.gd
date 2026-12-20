@@ -14,6 +14,7 @@ const ArtPackPanelScript := preload("res://addons/character_studio/artpack/artpa
 const ScultaPanelScript := preload("res://addons/character_studio/sculta/sculta_panel.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 const CsToolLocator := preload("res://addons/character_studio/core/tool_locator.gd")
+const CsToolUpdateDialog := preload("res://addons/character_studio/core/tool_update_dialog.gd")
 
 const PLUGIN_TITLE := "CharacterStudio · 国风 2.5D 工坊"
 var PLUGIN_VERSION: String = CsPaths.plugin_version()  # 单一版本源：运行时读 plugin.cfg
@@ -162,7 +163,7 @@ func _build_ui() -> void:
 	header.add_child(_mk_spacer())
 	var diag_btn := Button.new()
 	diag_btn.text = "工具自检"
-	diag_btn.tooltip_text = "检查 Node / Sculta / Hullyeah / BoneDry 是否存在、版本、sha256 与基线是否一致、许可文本是否在；可一键复制诊断信息"
+	diag_btn.tooltip_text = "检查 Node / Sculta / Hullyeah / BoneDry 是否存在、版本、sha256、许可与基线；支持检查更新、升级（校验+冒烟+备份）与回滚；可一键复制诊断信息"
 	diag_btn.pressed.connect(_on_tool_diag_pressed)
 	header.add_child(diag_btn)
 	var hint := Label.new()
@@ -540,44 +541,27 @@ func _on_assets_changed() -> void:
 	_set_status("资源槽/资源包已更新：舞台与角色预览已重新加载", false)
 
 
-# ── 工具自检（WP9） ────────────────────────────────────────────
+# ── 工具自检 / 版本更新（v2.3） ──────────────────────────────────
 
-var _diag_dialog: AcceptDialog = null
-var _diag_text: TextEdit = null
+var _diag_dialog: CsToolUpdateDialog = null
 
 
 func _ensure_diag_dialog() -> void:
 	if _diag_dialog != null and is_instance_valid(_diag_dialog):
 		return
-	_diag_dialog = AcceptDialog.new()
-	_diag_dialog.title = "工具自检 · 外部工具版本 / sha256 / 许可（只读）"
-	_diag_dialog.min_size = Vector2i(1000, 520)
-	_diag_dialog.ok_button_text = "关闭"
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(960, 460)
-	_diag_text = TextEdit.new()
-	_diag_text.editable = false
-	_diag_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_diag_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_diag_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_diag_text.add_theme_font_size_override("font_size", 12)
-	box.add_child(_diag_text)
-	_diag_dialog.add_child(box)
-	_diag_dialog.add_button("复制诊断信息", true, "copy_diag")
-	_diag_dialog.custom_action.connect(func(action: StringName):
-		if str(action) == "copy_diag" and _diag_text != null:
-			DisplayServer.clipboard_set(_diag_text.text)
-			_set_status("工具自检诊断信息已复制到剪贴板", false))
-	add_child(_diag_dialog)
+	var d := CsToolUpdateDialog.new()
+	d.name = "ToolUpdateDialog"
+	d.auto_check_on_open = true
+	d.status_message.connect(func(text: String, is_error: bool): _set_status(text, is_error))
+	add_child(d)
+	_diag_dialog = d
 
 
 func _on_tool_diag_pressed() -> void:
 	_ensure_diag_dialog()
-	var text := CsToolLocator.diagnosis_text()
-	_diag_text.text = text
-	_diag_dialog.popup_centered(Vector2i(1020, 560))
+	_diag_dialog.open_dialog()
 	var ok := CsToolLocator.all_ok()
-	_set_status("工具自检：%s（见弹出窗口，可点【复制诊断信息】）" % ("4 项外部工具齐全" if ok else "有外部工具缺失，请按窗口内指引放置"), not ok)
+	_set_status("工具自检：%s（见弹出窗口：可检查更新 / 升级所选 / 回滚上一版 / 复制诊断）" % ("4 项外部工具齐全" if ok else "有外部工具缺失，请按窗口内指引放置"), not ok)
 
 
 func get_tool_diag_text() -> String:
