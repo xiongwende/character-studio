@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "stout",
+  "ghost": false,
+  "hat": "straw",
+  "id": "npc_dukou_sun",
+  "identity": "boat",
+  "name": "孙船头",
+  "outfit": "boat",
+  "palette": "dianlan",
+  "prop": "rod",
+  "seed": 107,
+  "template": "human_std3d",
+  "title": "乡老 · 渡口乡"
+}

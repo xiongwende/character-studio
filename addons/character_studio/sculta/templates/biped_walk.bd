@@ -1,0 +1,7 @@
+// BoneDry 骨骼行走样张 · 程序化 biped + walk_cycle（CharacterStudio 2.1 生态试验）
+// 说明：这是 BoneDry 自带参数化双足骨架的行走演示，不是给现有静态中模自动蒙皮。
+rig = biped_rig("hero", res=36, stiffness=0.55, cor=true, mode="cor")
+clip = rig
+  | animate(name="walk", duration=1.0, fps=30, loop=true)
+  | walk_cycle(speed=1.35, stride=0.68, step_height=0.11, bounce=0.04)
+  | lint(swept_collision=false, foot_slide=true, skin_collapse=true)

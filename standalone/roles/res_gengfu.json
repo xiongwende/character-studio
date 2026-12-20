@@ -1,0 +1,15 @@
+{
+  "age": "old",
+  "build": "std",
+  "ghost": false,
+  "hat": "felt_cap",
+  "id": "res_gengfu",
+  "identity": "watch",
+  "name": "更夫老周",
+  "outfit": "short_robe",
+  "palette": "daishui",
+  "prop": "gong",
+  "seed": 110,
+  "template": "human_std3d",
+  "title": "更夫 · 打更"
+}

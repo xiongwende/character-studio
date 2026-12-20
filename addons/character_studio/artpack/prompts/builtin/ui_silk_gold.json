@@ -1,0 +1,71 @@
+{
+  "favorite": false,
+  "id": "ui_silk_gold",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+  "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+  "notes": "作为 ArtPack 资源槽参考与打包示例，不直接替换主游戏面板。",
+  "output": "",
+  "positive_en": "{subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, tileable or 9-slice friendly, generous negative space, low contrast for readable UI text, game UI texture asset",
+  "positive_zh": "{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，无缝或九宫格友好，留白充足，低对比不抢文字，游戏 UI 底图素材",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "ui_silk",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "channels": "RGBA sRGB",
+    "format": "PNG",
+    "size": "512×512（九宫格边角 48–64px）",
+    "tileable": true,
+    "usage": "参考/登记槽；主游戏 UI 接入另开卡"
+  },
+  "tags": [
+    "UI",
+    "绢本",
+    "描金",
+    "纹理",
+    "边框"
+  ],
+  "title": "绢本 UI 纹理 / 描金边",
+  "type": "UI",
+  "use": "绢本宣纸底纹与描金细边九宫格，用于面板/卡片/按钮底图（本卡只产素材，不改主游戏 UI）。",
+  "variables": {
+    "camera": {
+      "default": "正视平面，四边描金边对称，可九宫格裁切",
+      "label": "构图/机位"
+    },
+    "color": {
+      "default": "宣纸白 #EFE7D6 底、泥金 #C9A24B 边、黛墨 #2A2A2E 细线",
+      "label": "主色"
+    },
+    "era": {
+      "default": "宋明江南市井",
+      "label": "朝代元素"
+    },
+    "light": {
+      "default": "均匀柔和室内光，无强反光",
+      "label": "光照"
+    },
+    "material": {
+      "default": "米色绢本细织纹、淡墨云纹角饰、细泥金描边、岁月微黄",
+      "label": "材质"
+    },
+    "resolution": {
+      "default": "512×512",
+      "label": "分辨率"
+    },
+    "style": {
+      "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+      "label": "风格"
+    },
+    "subject": {
+      "default": "宋代绢本册页底纹与描金边饰",
+      "label": "主体"
+    },
+    "tris": {
+      "default": "—",
+      "label": "面数预算"
+    }
+  },
+  "version": "1.0.0"
+}

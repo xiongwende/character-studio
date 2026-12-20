@@ -1,0 +1,642 @@
+[
+  {
+    "favorite": false,
+    "id": "backdrop_mountain_mist",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "舞台随包远山为程序化占位；此卡对应远景参考槽 mountain_far。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era}, {material}, palette {color}, {light}, {camera}, {resolution}, backdrop layer asset, lower part opaque for foreground masking, upper part airy for sky blending, atmospheric perspective, no buildings, no people",
+    "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，背景板素材，山体下方可被前景遮挡，上方通透可叠天色，空气透视，无建筑无人物",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "mountain_far",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "camera": "横向长卷",
+      "channels": "RGBA（含透明度）sRGB",
+      "format": "PNG",
+      "size": "2048x1024（主视觉背板 ≤2048）",
+      "tileable": false
+    },
+    "tags": [
+      "氛围",
+      "远景",
+      "背景板",
+      "远山",
+      "云雾"
+    ],
+    "title": "远山 / 云雾背景板",
+    "type": "氛围",
+    "use": "2.5D 远景层：青绿远山剪影与横向雾带，作舞台天幕与远景卡片素材。",
+    "variables": {
+      "camera": {
+        "default": "横向长卷，山脊位于画面下半部，上方留出天空与云带",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "远山石青 #3E7C8F 淡化、近山石绿 #5E9A78、雾带宣纸白 #EFE7D6",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "晨光漫射，空气透视明显，远淡近浓",
+        "label": "光照"
+      },
+      "material": {
+        "default": "层叠山脊剪影、山腰横雾、淡云带，上虚下实",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "2048x1024",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "宋代青绿山水长卷意境，水墨留白叠加厚涂笔触",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南层叠远山与晨雾",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "char_guofeng_resident",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "旧 192×288 图集仅做兜底；厚涂立绘放入角色槽后舞台纸片人立即替换。",
+    "output": "",
+    "positive_en": "Chinese guofeng painterly character standee: {subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, transparent background PNG, full body with hands and feet uncropped, clean silhouette, game billboard character art",
+    "positive_zh": "国风 2.5D 厚涂角色立绘：{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，透明背景 PNG，完整全身含手脚不裁切，清晰外轮廓，游戏纸片人立绘",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "ahe",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "anchor": "脚底中心对齐底边",
+      "directions": "正面 1 张优先；四向/行走帧按槽位约定命名",
+      "format": "PNG（RGBA 透明底）",
+      "naming": "assets/art/stage/characters/<id>/idle_down.png 或资源包角色槽",
+      "size": "≥512×768（推荐 768×1152）；半身立绘 ≥768×960"
+    },
+    "tags": [
+      "角色",
+      "立绘",
+      "厚涂",
+      "透明底",
+      "纸片人"
+    ],
+    "title": "国风居民 2D 厚涂立绘 / 行走帧",
+    "type": "角色",
+    "use": "舞台纸片人用国风居民厚涂立绘（待机/行走），透明底，四向或单朝正面；也可产出半身立绘。",
+    "variables": {
+      "camera": {
+        "default": "正面全身站姿，脚底对齐画幅底部中心，人物占画幅高度约 78%",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "石绿、鹅黄与朱砂点缀，肤色温润",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "柔和侧逆电影光，轮廓清晰，面部干净通透",
+        "label": "光照"
+      },
+      "material": {
+        "default": "工笔重彩人物加上厚涂笔触，衣料垂坠有层次，眼神生动",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "单帧 ≥512×768（推荐 768×1152），RGBA 透明底",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南茶肆少女阿禾，青绿襦裙、白围裙、发髻木簪，手提竹篮",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "model_jiangnan_shop_glb",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "生成后拖入模型槽 model_shop 做面数/尺寸/材质槽校验；舞台当前建筑为程序化模块。",
+    "output": "",
+    "positive_en": "Low-to-mid poly 3D building asset: {subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, modular and tileable structure, accurate white-wall dark-tile proportions, clean UVs without overlap, game-ready GLB",
+    "positive_zh": "生成低中模 3D 建筑资产：{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，结构规整可拼接，白墙黛瓦比例准确，门窗木构清晰，UV 展开无重叠，游戏可用 GLB",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "model_shop",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "facing": "+Z 为店门正方向",
+      "format": "GLB（glTF 2.0 二进制）",
+      "origin": "底面中心，脚底 y=0",
+      "textures": "albedo sRGB；可附带 roughness / normal（线性）",
+      "tris": "1000–8000 / 栋；单件 >20 万告警",
+      "unit": "米，1 单位 = 1m"
+    },
+    "tags": [
+      "模型",
+      "建筑",
+      "GLB",
+      "铺面",
+      "江南"
+    ],
+    "title": "江南 / 徽派铺面建筑件 GLB",
+    "type": "建筑",
+    "use": "白墙黛瓦两层铺面模块：飞檐、木格窗、木柱、匾额位与灯笼挂点，供 3D 舞台替换/扩景。",
+    "variables": {
+      "camera": {
+        "default": "正交 45° 斜俯视预览，原点在建筑底面中心，朝向 +Z 为店门",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "宣纸白墙、黛青瓦、深褐木构、泥金小饰",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "中性白模光照，贴图不烘焙方向阴影",
+        "label": "光照"
+      },
+      "material": {
+        "default": "白粉墙、黛瓦坡屋顶、飞檐翘角、深木柱梁、木格窗与木门、空白匾额位、灯笼挂点",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "2048 贴图，单栋 1000–8000 三角面",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南徽派两层铺面模块",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "1000–8000 三角面（单栋）；单件上限 20 万",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "mood_morning_rain",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "生成后登记为参考图；实际画面仍以舞台 SubViewport 实拍为准。",
+    "output": "",
+    "positive_en": "Atmosphere concept art: {subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, cinematic framing, atmospheric perspective with volumetric mist and light, oil-painting impasto brushwork, Chinese guofeng palette",
+    "positive_zh": "{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，电影感镜头，空气透视与体积光雾，厚涂油画笔触，国风色彩体系",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "mood_ref",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "channels": "sRGB 参考图",
+      "format": "PNG / JPG",
+      "size": "2048×1152（16:9）",
+      "tileable": false,
+      "usage": "参考图：不入舞台贴图，用校准预设参数"
+    },
+    "tags": [
+      "氛围",
+      "光照",
+      "概念图",
+      "晨雾",
+      "雨夜"
+    ],
+    "title": "晨雾 / 雨夜氛围概念图与光照参考",
+    "type": "氛围",
+    "use": "为舞台三套预设定调的厚涂氛围概念图：晨雾、黄昏、雨夜；也用于校准太阳角度、雾色与灯火色温。",
+    "variables": {
+      "camera": {
+        "default": "45° 等距斜俯视一屏构图，层次从前景枝叶—街面—屋顶—远山雾气展开",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "晨雾淡青与米白，灯火暖橙；雨夜深蓝青与暖黄灯池",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "晨雾：冷青低角度晨光穿过薄雾；雨夜：青蓝夜色下灯笼暖光点亮湿地",
+        "label": "光照"
+      },
+      "material": {
+        "default": "白墙黛瓦铺面沿青石街排开，溪水石桥、红灯笼、幌子摊位、纸片人穿行",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "2048×1152（16:9）",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南古镇主街的晨雾（或雨夜）氛围概念图",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "tex_plaster_wall",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "生成后拖入资源槽 plaster，检查 3×3 平铺是否露缝；不烘焙强方向阴影。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era} architectural style, {material}, palette {color}, {light}, {camera}, {resolution}, seamless tileable texture, painterly impasto brushwork, fine plaster grain and weathered water stains, flat albedo game texture",
+    "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，无缝平铺 tileable，厚涂笔触细腻，灰泥颗粒与旧墙水渍自然分布，仅材质平面，游戏 albedo 贴图",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "plaster",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "camera": "无透视平面",
+      "channels": "albedo sRGB；另配 normal / roughness 线性",
+      "format": "PNG / JPG",
+      "size": "1024x1024（可平铺 512–1024）",
+      "tileable": true
+    },
+    "tags": [
+      "贴图",
+      "建筑",
+      "墙面",
+      "无缝",
+      "江南"
+    ],
+    "title": "白墙灰泥贴图",
+    "type": "贴图",
+    "use": "江南粉墙的旧灰泥底纹，铺面墙体基色（albedo），可无缝平铺。",
+    "variables": {
+      "camera": {
+        "default": "正对墙面平视，无透视，满幅材质平面",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "宣纸白 #EFE7D6 基底，灰青水渍与淡赭旧痕",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "均匀阴天散射光，无强方向阴影",
+        "label": "光照"
+      },
+      "material": {
+        "default": "白灰泥抹面、石灰刷痕、细裂、雨渍与青苔小点",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "1024x1024",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南旧白墙灰泥",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "tex_roof_tile",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "拖入资源槽 roof_tile；3×3 预览看瓦垄节距是否一致。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era}, {material}, palette {color}, {light}, {camera}, {resolution}, seamless tileable, repeating vertical tile ridges, worn edges, painterly impasto, flat material texture",
+    "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，无缝平铺 tileable，瓦垄纵向重复清晰，边缘轻微磨损，厚涂质感，仅材质平面",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "roof_tile",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "camera": "正俯视平面",
+      "channels": "albedo sRGB；normal / roughness 线性另出",
+      "format": "PNG / JPG",
+      "size": "1024x1024（可平铺 512–1024）",
+      "tileable": true
+    },
+    "tags": [
+      "材质",
+      "建筑",
+      "屋顶",
+      "瓦",
+      "无缝"
+    ],
+    "title": "黛瓦 / 青瓦屋面材质",
+    "type": "材质",
+    "use": "江南黛瓦屋面的瓦垄重复纹样，做坡屋顶与檐口材质。",
+    "variables": {
+      "camera": {
+        "default": "正对屋面俯视平铺，无透视",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "黛青 #3E4C55 与墨灰，苔绿点染",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "柔和顶侧漫射光，瓦垄自身凹凸有致，无死黑",
+        "label": "光照"
+      },
+      "material": {
+        "default": "筒瓦与板瓦交替、搭接阴影、少量青苔与雨渍",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "1024x1024",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南黛青小瓦屋面",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "tex_stone_slab",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "干版与湿版各生成一张；拖入 stone_slab 槽后舞台预设的 wetness 仍会叠湿地面高光。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era}, {material}, palette {color}, {light}, {camera}, {resolution}, seamless tileable, staggered stone paving, natural wear and wet sheen, painterly impasto, ground material texture only",
+    "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，无缝平铺 tileable，错缝铺砌，石纹与湿润反光自然，厚涂质感，仅地面材质平面",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "stone_slab",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "camera": "正俯视平面",
+      "channels": "albedo sRGB；wet 版可加 roughness 0.25–0.4",
+      "format": "PNG / JPG",
+      "size": "1024x1024（可平铺 512–1024）",
+      "tileable": true
+    },
+    "tags": [
+      "贴图",
+      "地表",
+      "青石板",
+      "街道",
+      "无缝"
+    ],
+    "title": "青石板路面（干 / 湿两版）",
+    "type": "贴图",
+    "use": "云溪主街的青石板路面，干湿两版可切换；边缘可衔接土路。",
+    "variables": {
+      "camera": {
+        "default": "正俯视平铺，石板长边横向",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "青灰石色 #5E6E72 与淡青苔，湿润处抿深",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "阴天散射光，湿润版带柔和天光反射与浅水膜高光",
+        "label": "光照"
+      },
+      "material": {
+        "default": "长短错缝的青石条石，石面凿痕、边角磨损、缝隙苔土",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "1024x1024",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南古镇青石板街面",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "tex_water_foam",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "当前舞台水面由程序化 water.gdshader 渲染；此槽贴图先用于记录/打包与后续接法线。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era}, {material}, palette {color}, {light}, {camera}, {resolution}, seamless tileable, clear flowing water, delicate foam bands along edges, game water texture",
+    "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，无缝平铺 tileable，水面清透有流动感，泡沫沿边缘成带不糊成块，游戏水面贴图",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "water",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "camera": "正俯视",
+      "channels": "albedo / foam mask sRGB；normal 线性",
+      "format": "PNG",
+      "size": "1024x1024（可平铺）",
+      "tileable": true
+    },
+    "tags": [
+      "贴图",
+      "水",
+      "水面",
+      "泡沫",
+      "无缝"
+    ],
+    "title": "溪水水面法线与泡沫贴图",
+    "type": "贴图",
+    "use": "溪水水面细波、岸边白沫与浅滩纹路，用于水面细节贴图或材质参考。",
+    "variables": {
+      "camera": {
+        "default": "正俯视，溪流自左向右横贯",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "石青 #3E7C8F 深水、石绿 #5E9A78 浅水、宣纸白 #EFE7D6 泡沫",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "晨雾天光斜照，水面细碎高光，冷青主调",
+        "label": "光照"
+      },
+      "material": {
+        "default": "流动细波、浅滩水纹、石岸白边泡沫、碎光",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "1024x1024",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "江南溪水水面细波与岸边白沫",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  },
+  {
+    "favorite": false,
+    "id": "ui_silk_gold",
+    "license": "待登记（仅使用自有或可商用授权素材）",
+    "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+    "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+    "notes": "作为 ArtPack 资源槽参考与打包示例，不直接替换主游戏面板。",
+    "output": "",
+    "positive_en": "{subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, tileable or 9-slice friendly, generous negative space, low contrast for readable UI text, game UI texture asset",
+    "positive_zh": "{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，无缝或九宫格友好，留白充足，低对比不抢文字，游戏 UI 底图素材",
+    "ref_image": "",
+    "result_image": "",
+    "slot": "ui_silk",
+    "source": "CharacterStudio 内置配方",
+    "spec": {
+      "channels": "RGBA sRGB",
+      "format": "PNG",
+      "size": "512×512（九宫格边角 48–64px）",
+      "tileable": true,
+      "usage": "参考/登记槽；主游戏 UI 接入另开卡"
+    },
+    "tags": [
+      "UI",
+      "绢本",
+      "描金",
+      "纹理",
+      "边框"
+    ],
+    "title": "绢本 UI 纹理 / 描金边",
+    "type": "UI",
+    "use": "绢本宣纸底纹与描金细边九宫格，用于面板/卡片/按钮底图（本卡只产素材，不改主游戏 UI）。",
+    "variables": {
+      "camera": {
+        "default": "正视平面，四边描金边对称，可九宫格裁切",
+        "label": "构图/机位"
+      },
+      "color": {
+        "default": "宣纸白 #EFE7D6 底、泥金 #C9A24B 边、黛墨 #2A2A2E 细线",
+        "label": "主色"
+      },
+      "era": {
+        "default": "宋明江南市井",
+        "label": "朝代元素"
+      },
+      "light": {
+        "default": "均匀柔和室内光，无强反光",
+        "label": "光照"
+      },
+      "material": {
+        "default": "米色绢本细织纹、淡墨云纹角饰、细泥金描边、岁月微黄",
+        "label": "材质"
+      },
+      "resolution": {
+        "default": "512×512",
+        "label": "分辨率"
+      },
+      "style": {
+        "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+        "label": "风格"
+      },
+      "subject": {
+        "default": "宋代绢本册页底纹与描金边饰",
+        "label": "主体"
+      },
+      "tris": {
+        "default": "—",
+        "label": "面数预算"
+      }
+    },
+    "version": "1.0.0"
+  }
+]

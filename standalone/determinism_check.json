@@ -1,0 +1,14 @@
+{
+  "generator": "character-studio-3d v1.0.0",
+  "pixelIdentical": true,
+  "role": "ahe",
+  "run1": {
+    "avatarSha": "3851f5eee29f6e337743d656fba8992d46b01932c626bd2b3e0d212ea36f1539",
+    "spriteSha": "c47793fb12c3f3087a1cad3bb110628142beae1c39420d607e9a636a7ef3cad0"
+  },
+  "run2": {
+    "avatarSha": "3851f5eee29f6e337743d656fba8992d46b01932c626bd2b3e0d212ea36f1539",
+    "spriteSha": "c47793fb12c3f3087a1cad3bb110628142beae1c39420d607e9a636a7ef3cad0"
+  },
+  "seed": 20261219
+}

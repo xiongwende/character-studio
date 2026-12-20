@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "stout",
+  "ghost": false,
+  "hat": "felt_cap",
+  "id": "res_hezhanggui",
+  "identity": "shop",
+  "name": "何掌柜",
+  "outfit": "shop",
+  "palette": "xinghuang",
+  "prop": "abacus",
+  "seed": 112,
+  "template": "human_std3d",
+  "title": "掌柜 · 药铺"
+}

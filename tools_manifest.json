@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "note": "CharacterStudio v2.2 工具自检基线（Windows x64 本机实测记录）。node.exe 路径因机器而异，不强制 sha；外部工具只通过独立进程调用，不随 zip 分发。",
+  "tools": {
+    "sculta": {
+      "required_version": "0.4.7",
+      "sha256": "3e81e9713c6b24975678a91a17109dc3752e17c792ae3933fd199452f8088db9",
+      "license": "GPL-3.0-or-later",
+      "source": "npm sculta-3d（归入 tools/sculta/npm/node_modules/sculta-3d/）"
+    },
+    "hullyeah": {
+      "required_version": "0.4.0",
+      "sha256": "815a1af1fdb79a11d5b805305c57daa8192bc49c9f3bdfc62ee0b84e2564dbf2",
+      "license": "MIT / Apache-2.0",
+      "source": "Hullyeah v0.4.0 Windows x86_64 release"
+    },
+    "bonedry": {
+      "required_version": "0.2.0",
+      "sha256": "78b1a8374aa6a68ed1916c2692244fa3c2605210a98c7aa05f90379ea17a0769",
+      "license": "MIT",
+      "source": "BoneDry 0.2.0 Windows x86_64 release（target/x86_64-pc-windows-msvc/release/bonedry.exe）"
+    },
+    "node": {
+      "required_version": ">=18",
+      "sha256": "",
+      "license": "MIT（Node.js 自带 LICENSE）",
+      "source": "nodejs.org 官方 Windows 安装包"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "favorite": false,
+  "id": "tex_stone_slab",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+  "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+  "notes": "干版与湿版各生成一张；拖入 stone_slab 槽后舞台预设的 wetness 仍会叠湿地面高光。",
+  "output": "",
+  "positive_en": "{subject}, {style}, {era}, {material}, palette {color}, {light}, {camera}, {resolution}, seamless tileable, staggered stone paving, natural wear and wet sheen, painterly impasto, ground material texture only",
+  "positive_zh": "{subject}，{style}，{era}，{material}，主色{color}，{light}，{camera}，{resolution}，无缝平铺 tileable，错缝铺砌，石纹与湿润反光自然，厚涂质感，仅地面材质平面",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "stone_slab",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "camera": "正俯视平面",
+    "channels": "albedo sRGB；wet 版可加 roughness 0.25–0.4",
+    "format": "PNG / JPG",
+    "size": "1024x1024（可平铺 512–1024）",
+    "tileable": true
+  },
+  "tags": [
+    "贴图",
+    "地表",
+    "青石板",
+    "街道",
+    "无缝"
+  ],
+  "title": "青石板路面（干 / 湿两版）",
+  "type": "贴图",
+  "use": "云溪主街的青石板路面，干湿两版可切换；边缘可衔接土路。",
+  "variables": {
+    "camera": {
+      "default": "正俯视平铺，石板长边横向",
+      "label": "构图/机位"
+    },
+    "color": {
+      "default": "青灰石色 #5E6E72 与淡青苔，湿润处抿深",
+      "label": "主色"
+    },
+    "era": {
+      "default": "宋明江南市井",
+      "label": "朝代元素"
+    },
+    "light": {
+      "default": "阴天散射光，湿润版带柔和天光反射与浅水膜高光",
+      "label": "光照"
+    },
+    "material": {
+      "default": "长短错缝的青石条石，石面凿痕、边角磨损、缝隙苔土",
+      "label": "材质"
+    },
+    "resolution": {
+      "default": "1024x1024",
+      "label": "分辨率"
+    },
+    "style": {
+      "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+      "label": "风格"
+    },
+    "subject": {
+      "default": "江南古镇青石板街面",
+      "label": "主体"
+    },
+    "tris": {
+      "default": "—",
+      "label": "面数预算"
+    }
+  },
+  "version": "1.0.0"
+}

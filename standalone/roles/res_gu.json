@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "std",
+  "ghost": false,
+  "hat": "kerchief",
+  "id": "res_gu",
+  "identity": "tea",
+  "name": "顾婶",
+  "outfit": "tea",
+  "palette": "ouhe",
+  "prop": "basket",
+  "seed": 101,
+  "template": "human_std3d",
+  "title": "居民 · 茶铺掌柜娘"
+}

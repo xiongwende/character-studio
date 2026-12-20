@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "stout",
+  "ghost": false,
+  "hat": "topknot",
+  "id": "res_biaotou",
+  "identity": "escort",
+  "name": "雷镖头",
+  "outfit": "short_robe",
+  "palette": "zhusha",
+  "prop": "blade",
+  "seed": 109,
+  "template": "human_std3d",
+  "title": "镖师 · 走镖"
+}

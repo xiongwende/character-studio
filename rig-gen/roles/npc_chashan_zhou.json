@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "std",
+  "ghost": false,
+  "hat": "felt_cap",
+  "id": "npc_chashan_zhou",
+  "identity": "tea",
+  "name": "周茶头",
+  "outfit": "tea",
+  "palette": "songhua",
+  "prop": "basket",
+  "seed": 105,
+  "template": "human_std3d",
+  "title": "乡老 · 茶山乡"
+}

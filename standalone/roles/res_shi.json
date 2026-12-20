@@ -1,0 +1,15 @@
+{
+  "age": "young",
+  "build": "stout",
+  "ghost": false,
+  "hat": "topknot",
+  "id": "res_shi",
+  "identity": "farmer",
+  "name": "阿石",
+  "outfit": "farming",
+  "palette": "zheshi",
+  "prop": "hoe",
+  "seed": 102,
+  "template": "human_std3d",
+  "title": "居民 · 码头后生"
+}
