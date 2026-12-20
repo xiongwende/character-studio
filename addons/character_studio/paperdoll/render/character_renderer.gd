@@ -1987,13 +1987,18 @@ static func _draw_beard_down(ctx: Dictionary, style: String, base_stage: bool) -
 	var y_chin: float = float(f["y_top"]) - H
 	var hair_col: Color = col["hair"]
 	if style == "stubble" and base_stage:
-		var sc: Color = _shade(ctx, col["hair_shadow"], 0.05)
-		sc.a = 0.55
+		# 胡茬：比 R1 的亚像素小点略大略实，全身体型下也能看出“青色胡茬”而不是像没长胡子
+		# 注意：软件光栅器对不透明底上的半透明填充会直接跳过，所以胡茬用调淡后的实色点
+		var sc: Color = (col["skin_shadow"] as Color).lerp(col["hair_shadow"] as Color, 0.62)
+		sc.a = 1.0
+		var mc_d: Vector2 = f["mouth"]["center"]
 		for side in [-1, 1]:
-			for i in range(4):
-				var px: float = float(side) * R * (0.48 + 0.12 * float(i))
-				var py: float = float(ctx["f"]["mouth"]["center"].y) - 2.2 * kw - 1.4 * kw * float(i % 2)
-				_disc(ctx, Vector2(px, py), 0.58 * kw, sc)
+			for i in range(5):
+				var px: float = float(side) * R * (0.28 + 0.12 * float(i))
+				var py: float = mc_d.y - (1.8 + 1.7 * float(i)) * kw + 0.7 * kw * float(i % 2)
+				_disc(ctx, Vector2(px, py), 0.80 * kw, sc)
+		for i2 in range(3):
+			_disc(ctx, Vector2((float(i2) - 1.0) * R * 0.24, mc_d.y - (3.0 + 0.7 * float(i2 % 2)) * kw), 0.78 * kw, sc)
 		return
 	if style == "full" and base_stage:
 		var mw: float = float(f["mouth"]["width"])
@@ -2054,12 +2059,18 @@ static func _draw_beard_side(ctx: Dictionary, style: String, base_stage: bool) -
 	var y_chin: float = float(f["y_top"]) - H
 	var hair_col: Color = col["hair"]
 	if style == "stubble" and base_stage:
-		var sc: Color = _shade(ctx, col["hair_shadow"], 0.05)
-		sc.a = 0.55
+		# 侧脸胡茬：沿下颌线与嘴角下方点出可见胡茬（实色点，原因同正面）
+		var sc: Color = (col["skin_shadow"] as Color).lerp(col["hair_shadow"] as Color, 0.62)
+		sc.a = 1.0
+		var mc_s: Vector2 = f["mouth"]["center"]
 		for i in range(5):
-			var px: float = hs + R * (0.06 + 0.10 * float(i))
-			var py: float = y_chin + 0.22 * H - 0.02 * H * float(i % 2) + 0.05 * H
-			_disc(ctx, Vector2(px, py), 0.56 * kw, sc)
+			var px: float = hs + R * (0.12 + 0.12 * float(i))
+			var py: float = y_chin + (0.09 + 0.035 * float(i)) * H + 0.3 * kw * float(i % 2)
+			_disc(ctx, Vector2(px, py), 0.80 * kw, sc)
+		for i2 in range(3):
+			var px2: float = hs + R * (0.46 + 0.10 * float(i2))
+			var py2: float = mc_s.y - (1.6 + 0.6 * float(i2 % 2)) * kw
+			_disc(ctx, Vector2(px2, py2), 0.78 * kw, sc)
 		return
 	if style == "full" and base_stage:
 		var poly := PackedVector2Array([
@@ -2199,7 +2210,7 @@ static func _draw_bun_circle(ctx: Dictionary, center: Vector2, r: float, tie_col
 
 
 static func _draw_hair_back_down(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_low_bun")
+	var style := _slot_style(ctx, "hair", "low_bun")
 	var f: Dictionary = ctx["f"]
 	var p: Dictionary = ctx["p"]
 	var R: float = float(f["R"])
@@ -2207,7 +2218,7 @@ static func _draw_hair_back_down(ctx: Dictionary) -> void:
 	var y_top: float = float(f["y_top"])
 	var kw: float = float(p["kw"])
 	var hv: float = float(f["hair"]["volume"])
-	if style == "hair_long":
+	if style == "long":
 		var col: Dictionary = ctx["col"]
 		var outline: Color = ctx["outline"]
 		var edge := float(ctx["edge"])
@@ -2230,7 +2241,7 @@ static func _draw_hair_back_down(ctx: Dictionary) -> void:
 		var hc: Color = _shade(ctx, col["hair"], 0.22)
 		_line(ctx, Vector2(-R * 0.62, y_top - 0.52 * H), Vector2(-R * 0.72, bottom_y + 6.0 * kw), hc, 1.0, false)
 		_line(ctx, Vector2(R * 0.62, y_top - 0.52 * H), Vector2(R * 0.72, bottom_y + 6.0 * kw), hc, 1.0, false)
-	elif style == "hair_low_bun":
+	elif style == "low_bun":
 		# 正面偏左后方露出低发髻的圆润外沿
 		_draw_bun_circle(ctx, Vector2(-R * 1.0, y_top - 0.29 * H), 5.4 * kw * hv)
 	else:
@@ -2238,7 +2249,7 @@ static func _draw_hair_back_down(ctx: Dictionary) -> void:
 
 
 static func _draw_hair_front_down(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_low_bun")
+	var style := _slot_style(ctx, "hair", "low_bun")
 	var f: Dictionary = ctx["f"]
 	var p: Dictionary = ctx["p"]
 	var R: float = float(f["R"])
@@ -2247,7 +2258,7 @@ static func _draw_hair_front_down(ctx: Dictionary) -> void:
 	var kw: float = float(p["kw"])
 	var hv: float = float(f["hair"]["volume"])
 	var arch := String(ctx["arch"])
-	if style == "hair_bald":
+	if style == "bald":
 		# 稀疏/光头：只在两侧耳朵上方保留一点头发，画头顶淡高光
 		var col: Dictionary = ctx["col"]
 		var outline: Color = ctx["outline"]
@@ -2264,33 +2275,33 @@ static func _draw_hair_front_down(ctx: Dictionary) -> void:
 		_stroke(ctx, _quad_pts(Vector2(-R * 0.35, y_top - 0.08 * H), Vector2(0.0, y_top + 0.02 * H), Vector2(R * 0.35, y_top - 0.08 * H), 6), _shade(ctx, col["skin_shadow"], 0.18), 1.0, false, true)
 		return
 	var hairline_v := 0.205
-	if style == "hair_high_bun" or style == "hair_scholar_bun":
+	if style == "high_bun" or style == "scholar_bun":
 		hairline_v = 0.175
-	elif style == "hair_long":
+	elif style == "long":
 		hairline_v = 0.185
-	elif style == "hair_short_tied":
+	elif style == "short_tied":
 		hairline_v = 0.198
 	_draw_hair_cap_with_outline(ctx, hairline_v)
 	# 鬓角/侧发
 	var lock_len := 10.0 * kw
-	if style == "hair_long":
+	if style == "long":
 		# 披发的长发主体已在身体后方（_draw_hair_back_down），正面鬓发只留太阳穴到下颌的短框，避免长发条横穿脸
 		lock_len = minf(16.0 * kw, 0.28 * H)
-	elif style == "hair_short_tied":
+	elif style == "short_tied":
 		lock_len = 9.5 * kw if arch != "child" else 6.5 * kw
-	elif style == "hair_scholar_bun":
+	elif style == "scholar_bun":
 		lock_len = 10.0 * kw
 	for side in [-1, 1]:
 		_draw_side_lock_down(ctx, side, lock_len, 3.8 * kw)
 	# 顶部发髻/发束
 	var top_cap: float = float(f["hair"]["cap_h"])
-	if style == "hair_high_bun":
+	if style == "high_bun":
 		var r: float = 5.2 * kw * hv
 		var c := Vector2(0.0, y_top + top_cap + r * 0.52)
 		if c.y + r > 254.5:
 			c.y = 254.5 - r
 		_draw_bun_circle(ctx, c, r)
-	elif style == "hair_scholar_bun":
+	elif style == "scholar_bun":
 		var r2: float = 4.5 * kw * hv
 		var c2 := Vector2(0.0, y_top + top_cap + r2 * 0.48)
 		if c2.y + r2 > 254.5:
@@ -2300,7 +2311,7 @@ static func _draw_hair_front_down(ctx: Dictionary) -> void:
 		var col2: Dictionary = ctx["col"]
 		_line(ctx, c2 + Vector2(-r2 * 1.5, 0.5 * kw), c2 + Vector2(r2 * 1.45, 1.6 * kw), _shade(ctx, col2["accent"], 0.05), 1.55, true)
 		_disc(ctx, c2 + Vector2(r2 * 1.42, 1.58 * kw), 1.15 * kw, _shade(ctx, col2["accent"], 0.05))
-	elif style == "hair_short_tied":
+	elif style == "short_tied":
 		if arch == "child":
 			for side in [-1, 1]:
 				var s2: float = float(side)
@@ -2313,26 +2324,26 @@ static func _draw_hair_front_down(ctx: Dictionary) -> void:
 				c4.y = 254.5 - r3
 			_draw_bun_circle(ctx, c4, r3)
 	# 刘海小细节（短束发/书生：额前碎发）
-	if style == "hair_short_tied" or style == "hair_low_bun":
+	if style == "short_tied" or style == "low_bun":
 		var col3: Dictionary = ctx["col"]
 		var strand_c: Color = _shade(ctx, col3["hair"], 0.22)
 		_line(ctx, Vector2(-R * 0.52, y_top - 0.17 * H), Vector2(-R * 0.34, y_top - 0.25 * H), strand_c, 0.95, false)
 		_line(ctx, Vector2(R * 0.48, y_top - 0.17 * H), Vector2(R * 0.30, y_top - 0.245 * H), strand_c, 0.95, false)
-	elif style == "hair_long":
+	elif style == "long":
 		# 中分线
 		var col4: Dictionary = ctx["col"]
 		_line(ctx, Vector2(0.0, y_top + top_cap * 0.95), Vector2(0.0, y_top - 0.19 * float(f["H"])), _shade(ctx, col4["hair"], 0.26), 1.0, false)
 
 
 static func _draw_hair_back_up(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_long")
+	var style := _slot_style(ctx, "hair", "long")
 	var f: Dictionary = ctx["f"]
 	var p: Dictionary = ctx["p"]
 	var R: float = float(f["R"])
 	var H: float = float(f["H"])
 	var y_top: float = float(f["y_top"])
 	var kw: float = float(p["kw"])
-	if style == "hair_long":
+	if style == "long":
 		var col: Dictionary = ctx["col"]
 		var outline: Color = ctx["outline"]
 		var edge := float(ctx["edge"])
@@ -2353,24 +2364,10 @@ static func _draw_hair_back_up(ctx: Dictionary) -> void:
 		_line(ctx, Vector2(-R * 0.55, y_top - 0.5 * H), Vector2(-R * 0.74, bottom_y + 7.0 * kw), hc, 1.0, false)
 		_line(ctx, Vector2(R * 0.55, y_top - 0.5 * H), Vector2(R * 0.74, bottom_y + 7.0 * kw), hc, 1.0, false)
 		_line(ctx, Vector2(0.0, y_top - 0.45 * H), Vector2(0.0, bottom_y + 5.0 * kw), hc, 0.9, false)
-	# 书生巾飘带在背面露出两条
-	if _slot_style(ctx, "hat", "hat_none") == "hat_scholar_scarf":
-		var col5: Dictionary = ctx["col"]
-		var outline5: Color = ctx["outline"]
-		var edge5 := float(ctx["edge"])
-		var sf: Color = _shade(ctx, col5["cloth_main"], 0.16)
-		for side in [-1, 1]:
-			var s: float = float(side)
-			var a := Vector2(s * R * 0.42, y_top - 0.58 * H)
-			var b := Vector2(s * R * 0.66, float(p["y_shoulder_base"]) - 7.0 * kw)
-			var pts2 := LegFormula.limb_polygon(a, b, 1.9 * kw, 2.2 * kw, 3)
-			_fill(ctx, pts2, sf)
-			_stroke(ctx, pts2, outline5, edge5 * 0.9, true)
-			_line(ctx, a + Vector2(0.0, -4.0 * kw), b + Vector2(0.0, 4.0 * kw), _shade(ctx, col5["cloth_secondary"], 0.18), 0.95, false)
 
 
 static func _draw_up_hair(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_low_bun")
+	var style := _slot_style(ctx, "hair", "low_bun")
 	var f: Dictionary = ctx["f"]
 	var p: Dictionary = ctx["p"]
 	var col: Dictionary = ctx["col"]
@@ -2382,7 +2379,7 @@ static func _draw_up_hair(ctx: Dictionary) -> void:
 	var kw: float = float(p["kw"])
 	var hv: float = float(f["hair"]["volume"])
 	var cap: float = float(f["hair"]["cap_h"])
-	if style == "hair_bald":
+	if style == "bald":
 		# 背面只留后脑勺下缘一圈头发
 		var pts_b := PackedVector2Array([
 			Vector2(-R * 0.98, y_top - 0.44 * H), Vector2(-R * 0.82, y_top - 0.78 * H),
@@ -2414,9 +2411,9 @@ static func _draw_up_hair(ctx: Dictionary) -> void:
 	_line(ctx, Vector2(-R * 0.55, y_top + cap * 0.35), Vector2(-R * 0.52, nape_y + 0.1 * H), hc, 0.95, false)
 	_line(ctx, Vector2(R * 0.55, y_top + cap * 0.35), Vector2(R * 0.52, nape_y + 0.1 * H), hc, 0.95, false)
 	# 发髻/发束
-	if style == "hair_low_bun":
+	if style == "low_bun":
 		_draw_bun_circle(ctx, Vector2(0.0, y_top - 0.36 * H), 5.4 * kw * hv)
-	elif style == "hair_high_bun":
+	elif style == "high_bun":
 		var r: float = 5.2 * kw * hv
 		var c := Vector2(0.0, y_top + cap + r * 0.52)
 		if c.y + r > 254.5:
@@ -2424,7 +2421,7 @@ static func _draw_up_hair(ctx: Dictionary) -> void:
 		_draw_bun_circle(ctx, c, r)
 		# 后脑勺发流收向发髻
 		_stroke(ctx, _quad_pts(Vector2(-R * 0.48, y_top - 0.18 * H), Vector2(0.0, y_top - 0.02 * H), Vector2(R * 0.48, y_top - 0.18 * H), 6), hc, 1.0, false, true)
-	elif style == "hair_scholar_bun":
+	elif style == "scholar_bun":
 		var r2: float = 4.5 * kw * hv
 		var c2 := Vector2(0.0, y_top + cap + r2 * 0.48)
 		if c2.y + r2 > 254.5:
@@ -2432,7 +2429,7 @@ static func _draw_up_hair(ctx: Dictionary) -> void:
 		_draw_bun_circle(ctx, c2, r2)
 		_line(ctx, c2 + Vector2(-r2 * 1.5, 0.5 * kw), c2 + Vector2(r2 * 1.45, 1.6 * kw), _shade(ctx, col["accent"], 0.05), 1.55, true)
 		_disc(ctx, c2 + Vector2(r2 * 1.42, 1.58 * kw), 1.15 * kw, _shade(ctx, col["accent"], 0.05))
-	elif style == "hair_short_tied":
+	elif style == "short_tied":
 		if String(ctx["arch"]) == "child":
 			for side in [-1, 1]:
 				var s: float = float(side)
@@ -2448,8 +2445,8 @@ static func _draw_up_hair(ctx: Dictionary) -> void:
 
 
 static func _draw_hair_long_side(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_long")
-	if style != "hair_long":
+	var style := _slot_style(ctx, "hair", "long")
+	if style != "long":
 		return
 	var f: Dictionary = ctx["f"]
 	var col: Dictionary = ctx["col"]
@@ -2479,7 +2476,7 @@ static func _draw_hair_long_side(ctx: Dictionary) -> void:
 
 
 static func _draw_hair_front_side(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hair", "hair_low_bun")
+	var style := _slot_style(ctx, "hair", "low_bun")
 	var f: Dictionary = ctx["f"]
 	var R: float = float(f["R"])
 	var H: float = float(f["H"])
@@ -2492,7 +2489,7 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 	var col: Dictionary = ctx["col"]
 	var outline: Color = ctx["outline"]
 	var edge := float(ctx["edge"])
-	if style == "hair_bald":
+	if style == "bald":
 		var pts := PackedVector2Array([
 			Vector2(hs - R * 0.55, y_top - 0.32 * H), Vector2(hs - R * 0.94, y_top - 0.42 * H),
 			Vector2(hs - R * 1.0, y_top - 0.56 * H), Vector2(hs - R * 0.82, y_top - 0.70 * H),
@@ -2502,7 +2499,7 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 		_stroke(ctx, pts, outline, edge * 0.9, true)
 		return
 	var hairline_v := 0.18
-	if style == "hair_short_tied":
+	if style == "short_tied":
 		hairline_v = 0.20
 	var hv_y: float = y_top - hairline_v * H
 	# R2：侧面发帽改为一条顺序闭合的轮廓（额前发际→头顶→后脑→耳后→颞部），
@@ -2528,15 +2525,15 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 	var hc: Color = _shade(ctx, col["hair"], 0.22)
 	_line(ctx, Vector2(hs - R * 0.20, y_top + cap * 0.72), Vector2(hs - R * 0.62, y_top - 0.42 * H), hc, 0.95, false)
 	# 发髻
-	if style == "hair_low_bun":
+	if style == "low_bun":
 		_draw_bun_circle(ctx, Vector2(hs - R * 0.94, y_top - 0.29 * H), 5.5 * kw * hv)
-	elif style == "hair_high_bun":
+	elif style == "high_bun":
 		var r: float = 5.2 * kw * hv
 		var c := Vector2(hs - 0.04 * R, y_top + cap + r * 0.52)
 		if c.y + r > 254.5:
 			c.y = 254.5 - r
 		_draw_bun_circle(ctx, c, r)
-	elif style == "hair_scholar_bun":
+	elif style == "scholar_bun":
 		var r2: float = 4.5 * kw * hv
 		var c2 := Vector2(hs - 0.04 * R, y_top + cap + r2 * 0.48)
 		if c2.y + r2 > 254.5:
@@ -2544,7 +2541,7 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 		_draw_bun_circle(ctx, c2, r2)
 		_line(ctx, c2 + Vector2(-r2 * 1.5, 0.5 * kw), c2 + Vector2(r2 * 1.45, 1.6 * kw), _shade(ctx, col["accent"], 0.05), 1.55, true)
 		_disc(ctx, c2 + Vector2(r2 * 1.42, 1.58 * kw), 1.15 * kw, _shade(ctx, col["accent"], 0.05))
-	elif style == "hair_short_tied":
+	elif style == "short_tied":
 		if String(ctx["arch"]) == "child":
 			_draw_bun_circle(ctx, Vector2(hs - 0.06 * R, y_top + cap * 0.98 + 2.2 * kw), 4.0 * kw * hv)
 		else:
@@ -2553,17 +2550,8 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 			if c3.y + r3 > 254.5:
 				c3.y = 254.5 - r3
 			_draw_bun_circle(ctx, c3, r3)
-	elif style == "hair_long":
-		# 侧面长鬓发贴后颌/肩后垂下，不再挂在脸正前方
-		var long_hair := PackedVector2Array([
-			Vector2(hs - 0.30 * R, y_top - 0.28 * H),
-			Vector2(hs - 0.06 * R, y_top - 0.40 * H),
-			Vector2(hs - 0.04 * R, float(p["y_shoulder_base"]) - 7.0 * kw),
-			Vector2(hs - 0.20 * R, float(p["y_shoulder_base"]) - 2.0 * kw),
-			Vector2(hs - 0.26 * R, y_top - 0.42 * H),
-		])
-		_fill(ctx, long_hair, col["hair"])
-		_stroke(ctx, long_hair, outline, edge * 0.95, true)
+	# 披发侧面：长发主体在身后（_draw_hair_long_side），脸侧不再叠画一条垂到胸前的“辫子”状发条；
+	# 仅保留与其它发型一致的短鬓发，避免侧视/行走时黑色发条横在耳前、压住脸颊。
 
 
 static func np_append_points(a: PackedVector2Array, extra: Array) -> Array:
@@ -2579,10 +2567,10 @@ static func _draw_hair_ornament(ctx: Dictionary) -> void:
 	var orn := _slot_style(ctx, "hair_ornament", "none")
 	if orn == "none":
 		return
-	if _slot_style(ctx, "hat", "hat_none") != "hat_none":
+	if _slot_style(ctx, "hat", "none") != "none":
 		return
-	var style := _slot_style(ctx, "hair", "hair_low_bun")
-	if style == "hair_bald":
+	var style := _slot_style(ctx, "hair", "low_bun")
+	if style == "bald":
 		return
 	var col: Dictionary = ctx["col"]
 	var f: Dictionary = ctx["f"]
@@ -2597,38 +2585,49 @@ static func _draw_hair_ornament(ctx: Dictionary) -> void:
 	var base: String = ctx["base"]
 	var ac: Color = _shade(ctx, col["accent"], 0.02)
 	var pos := Vector2(R * 0.55, y_top + cap * 0.5)
+	var is_child := String(ctx["arch"]) == "child"
+	var knot_r: float = 3.8 * kw * hv
 	if base == "side":
 		var hs: float = float(ctx["head_shift"])
-		if style == "hair_high_bun" or style == "hair_scholar_bun":
-			pos = Vector2(hs, y_top + cap + 4.6 * kw * hv)
-		elif style == "hair_low_bun":
+		if style == "high_bun" or style == "scholar_bun":
+			pos = Vector2(hs - 0.04 * R, y_top + cap + 4.6 * kw * hv)
+		elif style == "low_bun":
 			pos = Vector2(hs - R * 0.94, y_top - 0.29 * H)
-		elif style == "hair_short_tied" and String(ctx["arch"]) == "child":
-			pos = Vector2(hs - 0.06 * R, y_top + cap * 0.98 + 2.2 * kw)
+		elif style == "short_tied":
+			if is_child:
+				pos = Vector2(hs - 0.06 * R, y_top + cap * 0.98 + 2.2 * kw)
+			else:
+				pos = Vector2(hs - 0.28 * R, y_top + cap * 0.78 + knot_r * 0.25)
 		else:
 			pos = Vector2(hs - 0.05 * R, y_top + cap * 0.82)
 	elif base == "up":
-		if style == "hair_high_bun" or style == "hair_scholar_bun":
+		if style == "high_bun" or style == "scholar_bun":
 			pos = Vector2(0.0, y_top + cap + 4.6 * kw * hv)
-		elif style == "hair_low_bun":
+		elif style == "low_bun":
 			pos = Vector2(0.0, y_top - 0.36 * H)
-		elif style == "hair_short_tied" and String(ctx["arch"]) == "child":
-			pos = Vector2(R * 0.58, y_top + cap * 0.95 + 2.5 * kw)
+		elif style == "short_tied":
+			if is_child:
+				pos = Vector2(R * 0.58, y_top + cap * 0.95 + 2.5 * kw)
+			else:
+				pos = Vector2(0.0, y_top + cap + knot_r * 0.28)
 		else:
-			pos = Vector2(0.0, y_top + cap + 2.4 * kw)
+			pos = Vector2(0.0, y_top + cap * 1.04 - 1.3 * kw)
 	else:
-		if style == "hair_low_bun":
-			pos = Vector2(-R * 0.84 + 3.0 * kw, y_top - 0.30 * H + 2.0 * kw)
-		elif style == "hair_high_bun" or style == "hair_scholar_bun":
-			pos = Vector2(3.0 * kw, y_top + cap + 4.2 * kw * hv)
-		elif style == "hair_short_tied" and String(ctx["arch"]) == "child":
-			pos = Vector2(R * 0.56, y_top + cap * 0.92 + 2.2 * kw)
+		if style == "low_bun":
+			pos = Vector2(-R * 0.95, y_top - 0.29 * H + 1.5 * kw)
+		elif style == "high_bun" or style == "scholar_bun":
+			pos = Vector2(0.0, y_top + cap + 4.4 * kw * hv)
+		elif style == "short_tied":
+			if is_child:
+				pos = Vector2(R * 0.56, y_top + cap * 0.92 + 2.2 * kw)
+			else:
+				pos = Vector2(0.0, y_top + cap + knot_r * 0.28)
 		else:
-			pos = Vector2(R * 0.62, y_top + cap * 0.65)
+			pos = Vector2(R * 0.58, y_top + cap * 0.72)
 	if orn == "pin":
 		var a := pos + Vector2(-6.2 * kw, -1.8 * kw)
 		var b := pos + Vector2(6.0 * kw, 2.2 * kw)
-		_line(ctx, a, b, _shade(ctx, col["wood"], 0.1), 1.5, true)
+		_line(ctx, a, b, _shade(ctx, ctx["wood"], 0.1), 1.5, true)
 		_disc(ctx, b, 1.25 * kw, ac)
 		_stroke(ctx, _ellipse_pts(b, 1.25 * kw, 1.25 * kw, 0.0, 10), outline, 0.8, true)
 	else:
@@ -2647,7 +2646,7 @@ static func _draw_hair_ornament(ctx: Dictionary) -> void:
 
 
 static func _draw_hat(ctx: Dictionary) -> void:
-	var style := _slot_style(ctx, "hat", "hat_none")
+	var style := _slot_style(ctx, "hat", "none")
 	if style == "none":
 		return
 	var f: Dictionary = ctx["f"]
@@ -2668,24 +2667,26 @@ static func _draw_hat(ctx: Dictionary) -> void:
 	var straw_dark: Color = _shade(ctx, ctx["straw"], 0.24)
 	var rim_col: Color = _shade(ctx, col["accent"], 0.10)
 
-	if style == "hat_douli" or style == "hat_straw":
+	if style == "douli" or style == "straw":
 		var tip_y: float = minf(254.5, maxf(y_top + cap + 4.0, float(ha["top_y"])))
 		var brim_y: float = y_top - 0.025 * H
-		if style == "hat_douli":
+		if style == "douli":
 			if base == "side":
-				var tip := Vector2(hs + 0.04 * R, tip_y)
-				var front_b := Vector2(hs + brim_half * 0.97, brim_y - 0.6 * kw)
-				var back_b := Vector2(hs - brim_half * 1.02, brim_y - 0.2 * kw)
+				# 侧视斗笠：对称锥形轮廓（尖顶 → 前后帽檐 → 微垂底边），不再只画半边斜三角
+				var tip := Vector2(hs + 0.02 * R, tip_y)
 				var poly_s := PackedVector2Array([
-					tip, Vector2(hs + brim_half * 0.58, brim_y - 2.2 * kw),
-					Vector2(hs + brim_half * 0.16, brim_y - 2.7 * kw), Vector2(hs - brim_half * 0.35, brim_y - 2.4 * kw),
-					Vector2(hs - brim_half * 0.78, brim_y - 1.5 * kw), back_b,
+					tip,
+					Vector2(hs + brim_half * 0.98, brim_y - 0.4 * kw),
+					Vector2(hs + brim_half * 0.58, brim_y + 0.35 * kw),
+					Vector2(hs, brim_y + 0.65 * kw),
+					Vector2(hs - brim_half * 0.58, brim_y + 0.35 * kw),
+					Vector2(hs - brim_half * 0.98, brim_y - 0.4 * kw),
 				])
 				_fill(ctx, poly_s, straw)
 				_stroke(ctx, poly_s, outline, edge * 1.1, true)
-				for fxf in [0.35, -0.05, -0.45]:
-					_line(ctx, tip + Vector2(0.0, -2.0 * kw), Vector2(hs + brim_half * float(fxf), brim_y - 2.0 * kw), straw_dark, 0.95, false)
-				_line(ctx, Vector2(hs + brim_half * 0.86, brim_y + 0.6 * kw), Vector2(hs - brim_half * 0.88, brim_y + 0.8 * kw), rim_col, 1.7, false)
+				for fxf in [0.42, 0.0, -0.42]:
+					_line(ctx, tip + Vector2(0.0, -2.0 * kw), Vector2(hs + brim_half * float(fxf), brim_y + 0.2 * kw), straw_dark, 0.95, false)
+				_line(ctx, Vector2(hs + brim_half * 0.84, brim_y + 0.15 * kw), Vector2(hs - brim_half * 0.84, brim_y + 0.15 * kw), rim_col, 1.7, false)
 			else:
 				var tip2 := Vector2(0.0, tip_y)
 				var poly := PackedVector2Array([
@@ -2718,7 +2719,7 @@ static func _draw_hat(ctx: Dictionary) -> void:
 			_line(ctx, Vector2(cx_h - R * 0.62, brim_y + crown_h * 0.82), Vector2(cx_h + R * 0.60, brim_y + crown_h * 0.82), straw_dark, 0.9, false)
 		return
 
-	if style == "hat_headwrap":
+	if style == "headwrap":
 		var wrap_col: Color = _shade(ctx, col["accent"], 0.05)
 		var wrap_hi: Color = _shade(ctx, col["cloth_secondary"], 0.08)
 		if base == "side":
@@ -2794,14 +2795,16 @@ static func _draw_hat(ctx: Dictionary) -> void:
 		# 前额巾带
 		_line(ctx, Vector2(hs2 + 0.32 * R, y_top - 0.16 * H), Vector2(hs2 + 0.26 * R, y_top + 0.02 * H), cap_hi, 1.7, false)
 	else:
-		# 飘带
-		for side in [-1, 1]:
-			var s: float = float(side)
-			var a4 := Vector2(s * R * 0.58, y_top - 0.34 * H)
-			var b4 := Vector2(s * R * 0.86, float(p["y_shoulder_base"]) - 4.0 * kw)
-			var tail4 := LegFormula.limb_polygon(a4, b4, 1.7 * kw, 2.0 * kw, 3)
-			_fill(ctx, tail4, _shade(ctx, cap_col, 0.06))
-			_stroke(ctx, tail4, outline, edge * 0.85, true)
+		# 书生巾飘带只垂在脑后：背面可见两条，正面（down）不把飘带画到胸前/脸侧，
+		# 避免被看成两条挂在脸前的“辫子/带子”；侧面已在上面按脑后位置画。
+		if base == "up":
+			for side in [-1, 1]:
+				var s: float = float(side)
+				var a4 := Vector2(s * R * 0.58, y_top - 0.34 * H)
+				var b4 := Vector2(s * R * 0.86, float(p["y_shoulder_base"]) - 4.0 * kw)
+				var tail4 := LegFormula.limb_polygon(a4, b4, 1.7 * kw, 2.0 * kw, 3)
+				_fill(ctx, tail4, _shade(ctx, cap_col, 0.06))
+				_stroke(ctx, tail4, outline, edge * 0.85, true)
 		var cap_poly2 := _hairline_cap_points(ctx, 0.165, 1.0)
 		_fill(ctx, cap_poly2, cap_col)
 		_stroke(ctx, cap_poly2, outline, edge * 1.05, true)

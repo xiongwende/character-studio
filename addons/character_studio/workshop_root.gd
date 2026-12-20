@@ -22,7 +22,7 @@ const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 const PLUGIN_TITLE := "CharacterStudio · 国风 2.5D 工坊"
 var PLUGIN_VERSION: String = CsPaths.plugin_version()  # 单一版本源：运行时读 plugin.cfg
 const TAB_NAMES: Array[String] = ["角色工坊", "舞台工坊", "资源包·提示词", "建模·烘焙", "随机人物工坊"]
-const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）", "随机人物 · 参数底模与动作（R2.8.1）"]
+const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）", "随机人物 · 参数底模与动作（R2.8.2）"]
 const TAB_DESCRIPTIONS: Array[String] = [
 	"看已经做好的人物成品：转一转 3D 预览，播一下动作；想做新角色或行走图，左边去「建模·烘焙」。",
 	"用现成的云溪主街场景出图：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG。",
@@ -542,7 +542,7 @@ func _on_tech_details_pressed() -> void:
 	_ensure_tech_dialog()
 	var cur_tab := TAB_NAMES[clampi(_active_tab, 0, TAB_NAMES.size() - 1)]
 	var lines: Array[String] = [
-		"CharacterStudio v%s（随机人物工坊 R2.8.1：独立第五入口——67 参数化 2D 矢量平涂底模、8 母版、171 登记部件含腿部 10 个独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过；6 套脸型母版与多母版混合的新人体公式（曲线脸型/五官/手型/腿型/身形）、60 关键点骨架（动作模式下叠加层随姿态联动）与 7 套动作模板（4 向 × 6 帧 @8fps）、动作下拉播放/逐帧/点中央切帧、四向静态与动作帧导出（1–4× 比例、自定义 res:// 目录、一键导出全部 7 个动作；单帧 PNG + 精灵表 + SpriteFrames .tres + 预览 .tscn + frames_meta.json）、拄拐动作自动手杖接管手持物；R1 旧档只读兼容与一键迁移；不含影子图）" % PLUGIN_VERSION,
+		"CharacterStudio v%s（随机人物工坊 R2.8.2：独立第五入口——67 参数化 2D 矢量平涂底模、8 母版、171 登记部件含腿部 10 个独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过；6 套脸型母版与多母版混合的新人体公式（曲线脸型/五官/手型/腿型/身形）、60 关键点骨架（动作模式下叠加层随姿态联动）与 7 套动作模板（4 向 × 6 帧 @8fps）、动作下拉播放/逐帧/点中央切帧、四向静态与动作帧导出（1–4× 比例、自定义 res:// 目录、一键导出全部 7 个动作；单帧 PNG + 精灵表 + SpriteFrames .tres + 预览 .tscn + frames_meta.json）、拄拐动作自动手杖接管手持物；v2.8.2 修复发型/帽子/发饰四向显示、披发正面发条、书生巾正面飘带、斗笠侧视与胡茬可见性；R1 旧档只读兼容与一键迁移；不含影子图）" % PLUGIN_VERSION,
 		"当前工坊：%s" % cur_tab,
 		"完整检查器：%s" % ("展开" if _full_inspector else "收起"),
 		"窗口：%dx%d" % [int(size.x), int(size.y)],

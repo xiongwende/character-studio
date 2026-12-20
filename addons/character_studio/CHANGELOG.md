@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v2.8.2（2026-12-20）· 随机人物工坊 R2.8.2：头部四向渲染全面修复（发型/帽子/发饰/胡须）
+
+在 v2.8.1 基础上修用户反馈的“辫子/发条跑到头前面、左右侧面头饰和头发不显示”，对头、头发、帽子、发饰、胡须的所有方向做一次全面核对；不改游戏源码与旧 NPC 素材、不删旧能力、不改公式/存档/导出格式。
+
+- **根因：style 字段名不匹配**（`paperdoll/render/character_renderer.gd`）：`parts.json` 的 `style` 是短名（`low_bun/high_bun/long/short_tied/scholar_bun/bald`、`none/douli/headwrap/scholar_scarf/straw`、`none/pin/ribbon`），渲染器却拿完整部件 id（`hair_low_bun`、`hat_douli`、`hair_ornament_pin`、`hat_none`）比较。结果 6 种发型全部退化成同一个普通发盖、4 种帽子全部不画、所有发饰不画（`_slot_style("hat")` 返回 `"none"`，与 `"hat_none"` 不等，发饰 early return）。现已统一改为短 style 名并修 `_slot_style` fallback。
+- **前挂发条与书生巾飘带**：删除 `_draw_hair_front_side` 中 `hair_long` 在脸后/耳前/胸前额外画的 `long_hair` 发条（披发长发保留在身后 `_draw_hair_long_side`）；书生巾正面不再从脸两侧垂下两条长飘带（看起来像前辫），改为仅背面/侧面在脑后显示飘带，并删除 `_draw_hair_back_up` 中重复绘制。
+- **发饰挂点与空引用**：修 `_draw_hair_ornament` 木簪分支对不存在的 `col["wood"]` 的空引用（改 `ctx["wood"]`）；`short_tied` 成人的 side/up/down 发饰对齐顶髻圆心，披发背面发饰落在发顶内侧，高低髻/低发髻保持贴合。
+- **斗笠侧视轮廓**：原侧视多边形缺右半帽檐点呈斜三角/纸船状，改为对称锥形轮廓（尖顶 + 左右帽檐 + 帽檐线/帽骨线对齐）。
+- **胡茬可见性**：软件光栅器 `VectorCanvas._span` 对不透明底上的半透明填充直接跳过（`da >= 255: continue`），导致半透明胡茬点全被吞；`_draw_beard_down/_draw_beard_side` 的 stubble 改用调淡后的实色点，正面与左右侧视均可见，背面不穿到后脑。
+- **新增专项回归** `tests/paperdoll_r2_head_render_test.gd`（**9 PASS / 0 FAIL**，宣纸底证据在 `build/stage_studio/paperdoll_test/r2/head_audit/`）：6 发型 × 4 向两两可区分（最小像素差 57）；披发左右侧视耳前/颈前发色占比 0.013/0.000（<0.08）、脑后长发 0.982/0.971（>0.50）；4 帽子 × 合法发型 × 4 向 76 次检查最小差 235；木簪/布带 × 非光头 × 4 向 40 次检查最小差 20；书生巾正面头区差 410/肩下区差 0，背/左/右差 785/633/633；5 种胡须 × 4 向最小差 11；7 动作 × 6 帧 × 4 向 × 4 种头部配置 672 次渲染全非空；8 母版与 child 四向联系表同目录产出。
+- **版本与实测（2026-12-20）**：`plugin.cfg` 升 **2.8.2**，`workshop_root.gd`（子标题/技术详情）、`core/paths.gd`、`tests/v22_feature_test.gd` 三处版本断言同步；`compile_check` **68/0**；`paperdoll_r2_head_render_test` **9/0**；`paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **43/0**、`paperdoll_r2_export_test` **76/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **64/0**（各 11 张真窗截图，截图中版本号已为 v2.8.2）；R1 六套 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**（输出 `r2_headfix/compat_r1/`）；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0；`v22_feature_test` **144 PASS / 1 FAIL**（既有队列主线程帧间隔 <1500ms 性能断言 1682ms，阈值未改、失败日志保留）。新日志在 `build/stage_studio/paperdoll_test/r2_headfix_logs/`；R2 输出刷新在 `r2/`，v2.8.1 旧证据归档 `r2_archive_v281/`，`r2_logs/` 与 `r1/` 正式证据未覆盖。
+- **如实边界**：仍为二维矢量平涂分件式渲染，不是 3D 模型演算；不含影子图；半透明叠加在 `VectorCanvas._span` 不透明底上仍会被跳过（本轮胡茬改用实色点规避，未改光栅器行为以免影响既有画面与基线）；不改游戏源码与旧 NPC 素材。
+
 ## v2.8.1（2026-12-20）· 随机人物工坊 R2.8.1：动作骨架叠加对齐 + 拄拐接管手持物 + 导出界面/健壮性补齐 + 预览同步
 
 在 v2.8.0 R2 基础上做复查修复，不新增功能壳、不改游戏源码与旧 NPC 素材、不删旧能力；R1/R2 旧存档、旧断言与导出格式继续兼容。

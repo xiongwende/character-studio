@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 class_name CsPaths
-## CharacterStudio v2.8.1 · 单一路径源（core/paths.gd）
+## CharacterStudio v2.8.2 · 单一路径源（core/paths.gd）
 ## 规范：运行中间文件在 build/stage_studio/{import,rig,sprite_bake,sculta,history,jobs,tmp,vector3d}；
 ##       用户导出统一在 build/stage_studio/exports/{stage,sculta,artpack,prompts,vector3d}；
 ##       发布包统一在 dist/releases/；旧测试保留自声明常量以兼容旧断言。
