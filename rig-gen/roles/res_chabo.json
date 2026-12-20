@@ -1,0 +1,15 @@
+{
+  "age": "young",
+  "build": "slim",
+  "ghost": false,
+  "hat": "cloth_cap",
+  "id": "res_chabo",
+  "identity": "tea",
+  "name": "茶博士阿青",
+  "outfit": "tea",
+  "palette": "zhuqing",
+  "prop": "lantern",
+  "seed": 113,
+  "template": "human_std3d",
+  "title": "茶人 · 茶肆"
+}

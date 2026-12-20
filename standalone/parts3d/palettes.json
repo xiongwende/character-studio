@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "palettes": {
+    "qinghe":  {"name": "青禾", "robe": "#7C8B74", "robe_dark": "#5C6A56", "trouser": "#4A4E44", "sash": "#B0633C", "trim": "#E7DCC3", "skin": "#E8D3B4", "hair": "#2C2622", "hat": "#6B5A45", "shoe": "#2E2A26"},
+    "ouhe":    {"name": "藕荷", "robe": "#C9A9B8", "robe_dark": "#A58494", "trouser": "#6E5A66", "sash": "#7E9C8B", "trim": "#F3E8E4", "skin": "#F0DEC8", "hair": "#2A2428", "hat": "#8E7484", "shoe": "#3A2F36"},
+    "zhuqing": {"name": "竹青", "robe": "#6F9279", "robe_dark": "#4E6E58", "trouser": "#3E4A42", "sash": "#D9C27A", "trim": "#EFE9D6", "skin": "#EAD8BC", "hair": "#262422", "hat": "#7C8C66", "shoe": "#2B2E28"},
+    "dianlan": {"name": "靛蓝", "robe": "#3F5A7A", "robe_dark": "#2C4059", "trouser": "#2E3440", "sash": "#C8A05A", "trim": "#DCE3EA", "skin": "#E6CFAE", "hair": "#1F1D1F", "hat": "#34465E", "shoe": "#22242A"},
+    "zheshi":  {"name": "赭石", "robe": "#9A6A4A", "robe_dark": "#744C34", "trouser": "#4A3E34", "sash": "#5E7C6E", "trim": "#EBDCC4", "skin": "#DDBE9A", "hair": "#2B2320", "hat": "#8A6A4E", "shoe": "#30261E"},
+    "yuebai":  {"name": "月白", "robe": "#D9DEDC", "robe_dark": "#AEB8B6", "trouser": "#7A8486", "sash": "#6C8AA0", "trim": "#FBF8F0", "skin": "#F2E2CE", "hair": "#2B2A2C", "hat": "#B8C2C2", "shoe": "#3D4348"},
+    "daishui": {"name": "黛灰", "robe": "#5F656B", "robe_dark": "#444A50", "trouser": "#33373C", "sash": "#A86A54", "trim": "#CFD2D4", "skin": "#E3D0B6", "hair": "#232326", "hat": "#4E555C", "shoe": "#22252A"},
+    "zhusha":  {"name": "朱砂", "robe": "#A8402F", "robe_dark": "#7E2C22", "trouser": "#3E2A26", "sash": "#D9B45E", "trim": "#F1DEC2", "skin": "#EED7BA", "hair": "#241E1C", "hat": "#8C3427", "shoe": "#2C1E1A"},
+    "xinghuang": {"name": "杏黄", "robe": "#D8B36A", "robe_dark": "#B08B48", "trouser": "#5E5140", "sash": "#7A5E42", "trim": "#F7EEDC", "skin": "#EBD2AE", "hair": "#2D2722", "hat": "#B89454", "shoe": "#3A2D20"},
+    "songhua": {"name": "松花", "robe": "#9CAE86", "robe_dark": "#788A64", "trouser": "#4E5844", "sash": "#B36A4C", "trim": "#EEEBD9", "skin": "#EBD6B8", "hair": "#292622", "hat": "#86946E", "shoe": "#2D3027"},
+    "yanzi":   {"name": "烟紫", "robe": "#7C6A8E", "robe_dark": "#5C4C6E", "trouser": "#3E3648", "sash": "#C9B37A", "trim": "#E9E0EC", "skin": "#EDD8C2", "hair": "#25222A", "hat": "#69597A", "shoe": "#2E2836"},
+    "moyu":    {"name": "墨玉", "robe": "#374246", "robe_dark": "#252D30", "trouser": "#20262A", "sash": "#9C7A4C", "trim": "#B9B4A2", "skin": "#E0C9A8", "hair": "#1B1B1E", "hat": "#2C363A", "shoe": "#1A1E22"}
+  }
+}

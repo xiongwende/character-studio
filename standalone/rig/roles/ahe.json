@@ -1,0 +1,18 @@
+{
+  "body": "std",
+  "hairStyle": "bun",
+  "held": "",
+  "id": "ahe",
+  "name": "阿禾",
+  "palette": {
+    "accent": "#B0633C",
+    "hair": "#2C2622",
+    "outline": "#1E1A16",
+    "robe": "#7C8B74",
+    "robe_dark": "#5C6A56",
+    "shadow": "#2A2620",
+    "skin": "#E8D3B4",
+    "trouser": "#4A4E44"
+  },
+  "template": "human_std"
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "materials": {
+    "cloth":  {"spec": 0.06, "shiny": 12, "rim": 0.35, "wrap": 0.35, "sss": 0.0},
+    "silk":   {"spec": 0.22, "shiny": 22, "rim": 0.55, "wrap": 0.30, "sss": 0.0},
+    "skin":   {"spec": 0.05, "shiny": 8,  "rim": 0.30, "wrap": 0.55, "sss": 0.35},
+    "hair":   {"spec": 0.30, "shiny": 34, "rim": 0.45, "wrap": 0.15, "sss": 0.0},
+    "wood":   {"spec": 0.08, "shiny": 10, "rim": 0.25, "wrap": 0.25, "sss": 0.0},
+    "metal":  {"spec": 0.75, "shiny": 48, "rim": 0.65, "wrap": 0.10, "sss": 0.0},
+    "jade":   {"spec": 0.55, "shiny": 30, "rim": 0.70, "wrap": 0.40, "sss": 0.45},
+    "paper":  {"spec": 0.02, "shiny": 6,  "rim": 0.30, "wrap": 0.45, "sss": 0.15},
+    "straw":  {"spec": 0.03, "shiny": 5,  "rim": 0.30, "wrap": 0.20, "sss": 0.0},
+    "ink":    {"spec": 0.10, "shiny": 14, "rim": 0.20, "wrap": 0.05, "sss": 0.0},
+    "ghost":  {"spec": 0.45, "shiny": 28, "rim": 0.95, "wrap": 0.50, "sss": 0.20}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "slim",
+  "ghost": true,
+  "hat": "topknot",
+  "id": "gui_sample",
+  "identity": "villager",
+  "name": "无面客",
+  "outfit": "long_robe",
+  "palette": "moyu",
+  "prop": "lantern",
+  "seed": 404,
+  "template": "human_std3d",
+  "title": "煞气变体 · 示例"
+}

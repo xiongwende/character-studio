@@ -1,0 +1,990 @@
+{
+  "actions": [
+    {
+      "fps": 6,
+      "frames": 2,
+      "id": "idle",
+      "kind": "core",
+      "loop": true,
+      "motion": {
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ]
+      },
+      "name": "idle",
+      "optional": false
+    },
+    {
+      "fps": 8,
+      "frames": 6,
+      "id": "walk",
+      "kind": "core",
+      "loop": true,
+      "motion": {
+        "arm_l": [
+          [
+            -1,
+            1
+          ],
+          [
+            -1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "arm_r": [
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            -1,
+            1
+          ],
+          [
+            -1,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "leg_l": [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            -1,
+            0
+          ],
+          [
+            -1,
+            -1
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "leg_r": [
+          [
+            -1,
+            0
+          ],
+          [
+            -1,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            -1
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "sash": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "walk",
+      "optional": false
+    },
+    {
+      "fps": 10,
+      "frames": 2,
+      "id": "attack",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "arm_r": [
+          [
+            -2,
+            -2
+          ],
+          [
+            4,
+            2
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      },
+      "name": "attack",
+      "optional": false
+    },
+    {
+      "fps": 8,
+      "frames": 3,
+      "id": "cast",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "arm_l": [
+          [
+            0,
+            -2
+          ],
+          [
+            1,
+            -4
+          ],
+          [
+            0,
+            -2
+          ]
+        ],
+        "arm_r": [
+          [
+            0,
+            -2
+          ],
+          [
+            -1,
+            -4
+          ],
+          [
+            0,
+            -2
+          ]
+        ],
+        "head": [
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "cast",
+      "optional": false
+    },
+    {
+      "fps": 12,
+      "frames": 2,
+      "id": "hit",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            -1,
+            1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            -2,
+            1
+          ]
+        ]
+      },
+      "name": "hit",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 2,
+      "id": "down",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "head": [
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            9
+          ]
+        ],
+        "leg_l": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            3
+          ]
+        ],
+        "leg_r": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            3
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            6
+          ]
+        ]
+      },
+      "name": "down",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 3,
+      "id": "getup",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "head": [
+          [
+            0,
+            9
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            6
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "getup",
+      "optional": false
+    },
+    {
+      "fps": 4,
+      "frames": 2,
+      "id": "sit",
+      "kind": "core",
+      "loop": true,
+      "motion": {
+        "leg_l": [
+          [
+            0,
+            2
+          ],
+          [
+            3,
+            1
+          ]
+        ],
+        "leg_r": [
+          [
+            0,
+            2
+          ],
+          [
+            -3,
+            1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      "name": "sit",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 3,
+      "id": "bow",
+      "kind": "core",
+      "loop": false,
+      "motion": {
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "bow",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 3,
+      "id": "use",
+      "kind": "life",
+      "loop": false,
+      "motion": {
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "use",
+      "optional": true
+    },
+    {
+      "fps": 6,
+      "frames": 3,
+      "id": "hoe",
+      "kind": "life",
+      "loop": false,
+      "motion": {
+        "arm_r": [
+          [
+            3,
+            -2
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            3,
+            -2
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "hoe",
+      "optional": true
+    },
+    {
+      "fps": 6,
+      "frames": 3,
+      "id": "water",
+      "kind": "life",
+      "loop": false,
+      "motion": {
+        "arm_l": [
+          [
+            2,
+            -1
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            2,
+            -1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "water",
+      "optional": true
+    },
+    {
+      "fps": 4,
+      "frames": 4,
+      "id": "fish",
+      "kind": "life",
+      "loop": true,
+      "motion": {
+        "arm_l": [
+          [
+            2,
+            -1
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            2,
+            -1
+          ],
+          [
+            2,
+            0
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      "name": "fish",
+      "optional": true
+    },
+    {
+      "fps": 4,
+      "frames": 2,
+      "id": "carry",
+      "kind": "life",
+      "loop": true,
+      "motion": {
+        "arm_l": [
+          [
+            -2,
+            1
+          ],
+          [
+            -2,
+            0
+          ]
+        ],
+        "arm_r": [
+          [
+            2,
+            1
+          ],
+          [
+            2,
+            0
+          ]
+        ]
+      },
+      "name": "carry",
+      "optional": true
+    },
+    {
+      "fps": 4,
+      "frames": 2,
+      "id": "read",
+      "kind": "life",
+      "loop": true,
+      "motion": {
+        "arm_l": [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            -1
+          ]
+        ],
+        "arm_r": [
+          [
+            -1,
+            0
+          ],
+          [
+            -1,
+            -1
+          ]
+        ],
+        "head": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      "name": "read",
+      "optional": true
+    },
+    {
+      "fps": 4,
+      "frames": 3,
+      "id": "nightwatch",
+      "kind": "life",
+      "loop": true,
+      "motion": {
+        "arm_r": [
+          [
+            2,
+            -2
+          ],
+          [
+            2,
+            -2
+          ],
+          [
+            2,
+            -1
+          ]
+        ],
+        "torso": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "nightwatch",
+      "optional": true
+    },
+    {
+      "fps": 8,
+      "frames": 2,
+      "id": "shock",
+      "kind": "emotion",
+      "loop": false,
+      "motion": {
+        "arm_l": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -2
+          ]
+        ],
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ]
+      },
+      "name": "shock",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 2,
+      "id": "angry",
+      "kind": "emotion",
+      "loop": false,
+      "motion": {
+        "arm_l": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -2
+          ]
+        ],
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ]
+      },
+      "name": "angry",
+      "optional": false
+    },
+    {
+      "fps": 6,
+      "frames": 2,
+      "id": "laugh",
+      "kind": "emotion",
+      "loop": true,
+      "motion": {
+        "arm_l": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -2
+          ]
+        ],
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ]
+        ]
+      },
+      "name": "laugh",
+      "optional": false
+    },
+    {
+      "fps": 8,
+      "frames": 3,
+      "id": "wave",
+      "kind": "emotion",
+      "loop": false,
+      "motion": {
+        "arm_l": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -2
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "head": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "name": "wave",
+      "optional": false
+    }
+  ],
+  "anchor": {
+    "x": 32,
+    "y": 90
+  },
+  "canvas": {
+    "h": 96,
+    "w": 64
+  },
+  "dirs": [
+    "down",
+    "up",
+    "left",
+    "right"
+  ],
+  "footRadius": 9,
+  "id": "human_std",
+  "mirror": {
+    "left": "right"
+  },
+  "name": "标准人形",
+  "parts": [
+    {
+      "id": "shadow",
+      "palette": "shadow",
+      "z": 0
+    },
+    {
+      "id": "leg_l",
+      "palette": "trouser",
+      "z": 1
+    },
+    {
+      "id": "leg_r",
+      "palette": "trouser",
+      "z": 1
+    },
+    {
+      "id": "torso",
+      "palette": "robe",
+      "z": 2
+    },
+    {
+      "id": "arm_l",
+      "palette": "robe",
+      "z": 3
+    },
+    {
+      "id": "arm_r",
+      "palette": "robe",
+      "z": 3
+    },
+    {
+      "id": "head",
+      "palette": "skin",
+      "z": 4
+    },
+    {
+      "id": "hair",
+      "palette": "hair",
+      "z": 5
+    },
+    {
+      "id": "sash",
+      "palette": "accent",
+      "z": 4
+    },
+    {
+      "id": "held",
+      "palette": "accent",
+      "slot": "hand_r",
+      "z": 6
+    }
+  ],
+  "schemaVersion": 2,
+  "sockets": {
+    "feet": {
+      "x": 32,
+      "y": 90
+    },
+    "hand_l": {
+      "x": 26,
+      "y": 52
+    },
+    "hand_r": {
+      "x": 38,
+      "y": 52
+    },
+    "head": {
+      "x": 32,
+      "y": 28
+    },
+    "shadow": {
+      "x": 32,
+      "y": 90
+    }
+  }
+}

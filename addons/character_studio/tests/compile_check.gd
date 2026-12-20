@@ -1,0 +1,52 @@
+extends SceneTree
+## 插件脚本编译自检（headless 可跑）：
+## godot --headless --path <project> --script res://addons/character_studio/tests/compile_check.gd
+## 逐个 load 所有 @tool 脚本，报告编译失败项；退出码 0=全部可编译。
+
+const SCRIPTS: Array[String] = [
+	"res://addons/character_studio/plugin.gd",
+	"res://addons/character_studio/workshop_root.gd",
+	"res://addons/character_studio/studio_panel.gd",
+	"res://addons/character_studio/role3d/role_mesh_bridge.gd",
+	"res://addons/character_studio/role3d/role_preview.gd",
+	"res://addons/character_studio/rig3d/role_rig_bridge.gd",
+	"res://addons/character_studio/core/ctex_writer.gd",
+	"res://addons/character_studio/core/paths.gd",
+	"res://addons/character_studio/core/result.gd",
+	"res://addons/character_studio/core/manifest_io.gd",
+	"res://addons/character_studio/core/process_runner.gd",
+	"res://addons/character_studio/core/tool_locator.gd",
+	"res://addons/character_studio/core/model_history.gd",
+	"res://addons/character_studio/core/job_queue.gd",
+	"res://addons/character_studio/stage/module_library.gd",
+	"res://addons/character_studio/stage/stage_materials.gd",
+	"res://addons/character_studio/stage/stage_lighting.gd",
+	"res://addons/character_studio/stage/stage_world.gd",
+	"res://addons/character_studio/stage/preset_store.gd",
+	"res://addons/character_studio/stage/stage_panel.gd",
+	"res://addons/character_studio/artpack/asset_validate.gd",
+	"res://addons/character_studio/artpack/prompt_store.gd",
+	"res://addons/character_studio/artpack/pack_store.gd",
+	"res://addons/character_studio/artpack/library_store.gd",
+	"res://addons/character_studio/artpack/tile_preview.gd",
+	"res://addons/character_studio/artpack/artpack_panel.gd",
+	"res://addons/character_studio/sculta/sculta_bridge.gd",
+	"res://addons/character_studio/sculta/sculta_panel.gd",
+	"res://addons/character_studio/bake3d/sprite_baker.gd",
+]
+
+func _init() -> void:
+	var failed := 0
+	for p in SCRIPTS:
+		if not ResourceLoader.exists(p):
+			print("[compile_check] MISSING ", p)
+			failed += 1
+			continue
+		var res: Resource = load(p)
+		if res == null or not (res is GDScript) or not (res as GDScript).can_instantiate():
+			print("[compile_check] FAILED ", p)
+			failed += 1
+		else:
+			print("[compile_check] OK ", p)
+	print("[compile_check] total=%d failed=%d" % [SCRIPTS.size(), failed])
+	quit(1 if failed > 0 else 0)

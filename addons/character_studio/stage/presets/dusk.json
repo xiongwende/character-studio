@@ -1,0 +1,21 @@
+{
+  "id": "dusk",
+  "name": "黄昏",
+  "sky": {"top": "#4b4f82", "horizon": "#f5b27a", "curve": 0.15, "energy": 1.0, "ground_bottom": "#43353f", "ground_horizon": "#b78d76"},
+  "ambient": {"color": "#b08f9c", "energy": 0.46},
+  "sun": {"color": "#ffc08c", "energy": 2.2, "pitch": -26.0, "yaw": -50.0, "volumetric": 1.6},
+  "fill": {"color": "#7288bd", "energy": 0.38, "pitch": -28.0, "yaw": 130.0},
+  "spot": {"color": "#ffb37a", "energy": 6.5, "volumetric": 3.2, "enabled": true},
+  "fog": {"enabled": true, "color": "#dfb391", "density": 0.0025, "energy": 1.0, "sky_affect": 0.55, "sun_scatter": 0.35},
+  "vol_fog": {"enabled": true, "density": 0.0045, "albedo": "#f0cfae", "emission": "#a06a5a", "emission_energy": 0.04, "length": 48.0, "detail_spread": 1.7, "ambient_inject": 0.3, "sky_affect": 0.45, "anisotropy": 0.5},
+  "glow": {"enabled": true, "intensity": 0.48, "strength": 1.0, "bloom": 0.07, "threshold": 1.1},
+  "ssao": {"enabled": true, "radius": 1.15, "intensity": 2.0},
+  "adjust": {"enabled": true, "brightness": 1.02, "contrast": 1.08, "saturation": 1.03},
+  "lantern": {"mesh_emission": 0.95, "light_color": "#ffb26a", "light_energy": 1.05, "light_range": 5.8},
+  "window": {"emission": 0.65},
+  "water": {"deep": "#213a4a", "shallow": "#9a6f66", "foam": "#f0d4b6", "foam_strength": 0.16, "emission": 0.12},
+  "mountain": {"far_tint": "#c99b98", "near_tint": "#8f6f80", "tint_mix": 0.55, "haze_tint": "#e3b694", "haze_strength": 0.58, "near_haze_strength": 0.42, "far_opacity": 0.85, "near_opacity": 0.93, "mist_tint": "#e8bfa0", "mist_opacity": 0.62, "cloud_tint": "#ffd7b6", "cloud_alpha": 0.24},
+  "ground": {"wetness": 0.22},
+  "particles": "petals",
+  "foreground": {"alpha": 0.85}
+}

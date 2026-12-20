@@ -1,0 +1,327 @@
+{
+  "actions": {
+    "angry": {
+      "fps": 6,
+      "frames": 2,
+      "h": 96,
+      "kind": "emotion",
+      "loop": false,
+      "optional": false,
+      "row": 17,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1632
+    },
+    "attack": {
+      "fps": 10,
+      "frames": 2,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 2,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 192
+    },
+    "bow": {
+      "fps": 6,
+      "frames": 3,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 8,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 768
+    },
+    "carry": {
+      "fps": 4,
+      "frames": 2,
+      "h": 96,
+      "kind": "life",
+      "loop": true,
+      "optional": true,
+      "row": 13,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1248
+    },
+    "cast": {
+      "fps": 8,
+      "frames": 3,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 3,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 288
+    },
+    "down": {
+      "fps": 6,
+      "frames": 2,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 5,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 480
+    },
+    "fish": {
+      "fps": 4,
+      "frames": 4,
+      "h": 96,
+      "kind": "life",
+      "loop": true,
+      "optional": true,
+      "row": 12,
+      "w": 256,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1152
+    },
+    "getup": {
+      "fps": 6,
+      "frames": 3,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 6,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 576
+    },
+    "hit": {
+      "fps": 12,
+      "frames": 2,
+      "h": 96,
+      "kind": "core",
+      "loop": false,
+      "optional": false,
+      "row": 4,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 384
+    },
+    "hoe": {
+      "fps": 6,
+      "frames": 3,
+      "h": 96,
+      "kind": "life",
+      "loop": false,
+      "optional": true,
+      "row": 10,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 960
+    },
+    "idle": {
+      "fps": 6,
+      "frames": 2,
+      "h": 96,
+      "kind": "core",
+      "loop": true,
+      "optional": false,
+      "row": 0,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 0
+    },
+    "laugh": {
+      "fps": 6,
+      "frames": 2,
+      "h": 96,
+      "kind": "emotion",
+      "loop": true,
+      "optional": false,
+      "row": 18,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1728
+    },
+    "nightwatch": {
+      "fps": 4,
+      "frames": 3,
+      "h": 96,
+      "kind": "life",
+      "loop": true,
+      "optional": true,
+      "row": 15,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1440
+    },
+    "read": {
+      "fps": 4,
+      "frames": 2,
+      "h": 96,
+      "kind": "life",
+      "loop": true,
+      "optional": true,
+      "row": 14,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1344
+    },
+    "shock": {
+      "fps": 8,
+      "frames": 2,
+      "h": 96,
+      "kind": "emotion",
+      "loop": false,
+      "optional": false,
+      "row": 16,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1536
+    },
+    "sit": {
+      "fps": 4,
+      "frames": 2,
+      "h": 96,
+      "kind": "core",
+      "loop": true,
+      "optional": false,
+      "row": 7,
+      "w": 128,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 672
+    },
+    "use": {
+      "fps": 6,
+      "frames": 3,
+      "h": 96,
+      "kind": "life",
+      "loop": false,
+      "optional": true,
+      "row": 9,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 864
+    },
+    "walk": {
+      "fps": 8,
+      "frames": 6,
+      "h": 96,
+      "kind": "core",
+      "loop": true,
+      "optional": false,
+      "row": 1,
+      "w": 384,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 96
+    },
+    "water": {
+      "fps": 6,
+      "frames": 3,
+      "h": 96,
+      "kind": "life",
+      "loop": false,
+      "optional": true,
+      "row": 11,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1056
+    },
+    "wave": {
+      "fps": 8,
+      "frames": 3,
+      "h": 96,
+      "kind": "emotion",
+      "loop": false,
+      "optional": false,
+      "row": 19,
+      "w": 192,
+      "widthPerFrame": 64,
+      "x": 0,
+      "y": 1824
+    }
+  },
+  "anchor": {
+    "x": 32,
+    "y": 90
+  },
+  "canvas": {
+    "h": 96,
+    "w": 64
+  },
+  "dirs": [
+    "down",
+    "up",
+    "left",
+    "right"
+  ],
+  "footRadius": 9,
+  "name": "阿禾",
+  "role": "ahe",
+  "schemaVersion": 2,
+  "sheets": {
+    "down": {
+      "file": "ahe_down.png",
+      "h": 1920,
+      "w": 384
+    },
+    "left": {
+      "file": "ahe_left.png",
+      "h": 1920,
+      "w": 384
+    },
+    "right": {
+      "file": "ahe_right.png",
+      "h": 1920,
+      "w": 384
+    },
+    "up": {
+      "file": "ahe_up.png",
+      "h": 1920,
+      "w": 384
+    }
+  },
+  "sockets": {
+    "feet": {
+      "x": 32,
+      "y": 90
+    },
+    "hand_l": {
+      "x": 26,
+      "y": 52
+    },
+    "hand_r": {
+      "x": 38,
+      "y": 52
+    },
+    "head": {
+      "x": 32,
+      "y": 28
+    },
+    "shadow": {
+      "x": 32,
+      "y": 90
+    }
+  },
+  "template": "human_std"
+}

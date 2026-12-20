@@ -1,0 +1,15 @@
+{
+  "age": "old",
+  "build": "slim",
+  "ghost": false,
+  "hat": "cloth_cap",
+  "id": "res_liu",
+  "identity": "scholar",
+  "name": "柳先生",
+  "outfit": "scholar",
+  "palette": "dianlan",
+  "prop": "book",
+  "seed": 103,
+  "template": "human_std3d",
+  "title": "居民 · 落第书生"
+}

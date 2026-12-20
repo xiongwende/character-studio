@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "generator": "CharacterStudio 2.2 · 舞台模块库默认预设",
+  "note": "舞台模块是可开关的 GLB 扩展件：关闭 master「modules」后画面回到原有程序化舞台；物理可选：碰撞场景存在时实例化 StaticBody3D，否则按 AABB 盒兜底。",
+  "items": [
+    {
+      "id": "model_shop",
+      "label": "云溪铺面（Sculta 模板）",
+      "model": "res://assets/art/stage/models/model_shop.glb",
+      "x": -7.15, "y": 0.0, "z": -0.95, "yaw_deg": 12.0, "scale": 0.56,
+      "show": true, "physics": true,
+      "collision_scene": "res://build/stage_studio/sculta/exports/jiangnan_shop_collision.tscn"
+    },
+    {
+      "id": "stone_archway",
+      "label": "青石牌坊（Sculta 模板）",
+      "model": "res://assets/art/stage/models/stone_archway.glb",
+      "x": -8.6, "y": 0.0, "z": 0.0, "yaw_deg": 90.0, "scale": 0.72,
+      "show": true, "physics": true
+    },
+    {
+      "id": "tea_stand",
+      "label": "茶摊（Sculta 模板）",
+      "model": "res://assets/art/stage/models/tea_stand.glb",
+      "x": -2.35, "y": 0.0, "z": 1.55, "yaw_deg": -10.0, "scale": 0.86,
+      "show": true, "physics": true
+    },
+    {
+      "id": "festival_lantern",
+      "label": "节庆红灯笼（Sculta 模板）",
+      "model": "res://assets/art/stage/models/festival_lantern.glb",
+      "x": 0.35, "y": 4.15, "z": 0.0, "yaw_deg": 0.0, "scale": 1.0,
+      "show": true, "physics": false
+    }
+  ]
+}

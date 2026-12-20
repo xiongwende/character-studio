@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "outfits": {
+    "short_robe": {"name": "短打", "cut": "short", "sleeve": "std", "cape": false, "apron": false, "vest": false, "trim": true},
+    "long_robe":  {"name": "长衫", "cut": "long",  "sleeve": "wide", "cape": false, "apron": false, "vest": false, "trim": true},
+    "farming":    {"name": "短褐", "cut": "short", "sleeve": "rolled", "cape": false, "apron": false, "vest": false, "trim": false},
+    "tea":        {"name": "茶袄", "cut": "mid",   "sleeve": "std", "cape": false, "apron": true, "vest": false, "trim": true},
+    "paper":      {"name": "纸作衫", "cut": "long", "sleeve": "std", "cape": false, "apron": true, "vest": false, "trim": true},
+    "boat":       {"name": "蓑衣", "cut": "mid",   "sleeve": "std", "cape": true, "apron": false, "vest": false, "trim": false},
+    "opera":      {"name": "戏袍", "cut": "long",  "sleeve": "wide", "cape": false, "apron": false, "vest": true, "trim": true},
+    "shop":       {"name": "掌柜衫", "cut": "long", "sleeve": "std", "cape": false, "apron": false, "vest": true, "trim": true},
+    "official":   {"name": "襕衫", "cut": "long",  "sleeve": "std", "cape": false, "apron": false, "vest": true, "trim": true},
+    "embroidery": {"name": "襦裙", "cut": "mid",   "sleeve": "std", "cape": false, "apron": true, "vest": false, "trim": true},
+    "scholar":    {"name": "书衫", "cut": "long",  "sleeve": "wide", "cape": false, "apron": false, "vest": false, "trim": true},
+    "straw_rain": {"name": "雨蓑", "cut": "short", "sleeve": "rolled", "cape": true, "apron": false, "vest": false, "trim": false}
+  },
+  "hats": {
+    "bun": {"name": "发髻"},
+    "topknot": {"name": "束发"},
+    "straw": {"name": "斗笠"},
+    "cloth_cap": {"name": "方巾"},
+    "official_cap": {"name": "幞头"},
+    "opera_crown": {"name": "戏冠"},
+    "kerchief": {"name": "包头"},
+    "felt_cap": {"name": "毡帽"}
+  },
+  "props": {
+    "": {"name": "空手"},
+    "hoe": {"name": "锄头", "mat": "wood"},
+    "rod": {"name": "钓竿", "mat": "wood"},
+    "lantern": {"name": "灯笼", "mat": "paper"},
+    "book": {"name": "书卷", "mat": "paper"},
+    "abacus": {"name": "算盘", "mat": "wood"},
+    "gong": {"name": "铜锣", "mat": "metal"},
+    "blade": {"name": "朴刀", "mat": "metal"},
+    "fan": {"name": "折扇", "mat": "paper"},
+    "basket": {"name": "竹篮", "mat": "straw"},
+    "hammer": {"name": "木槌", "mat": "wood"},
+    "brush": {"name": "毛笔", "mat": "wood"},
+    "staff": {"name": "拐杖", "mat": "wood"}
+  }
+}

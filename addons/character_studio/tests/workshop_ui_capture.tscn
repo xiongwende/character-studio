@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8ws2workshopui1"]
+
+[ext_resource type="Script" path="res://addons/character_studio/tests/workshop_ui_capture.gd" id="1_wsui"]
+
+[node name="WorkshopUiCapture" type="Node"]
+script = ExtResource("1_wsui")

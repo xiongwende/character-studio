@@ -1,0 +1,78 @@
+{
+  "author": "一方水土 · CharacterStudio",
+  "created": "2026-12-19",
+  "dependencies": [
+    "Godot 4.8（插件运行环境）"
+  ],
+  "description": "云溪主街基础贴图（白墙灰泥 / 黛瓦 / 青石板）+ 5 张常用配方卡；导入后这些贴图与随包兜底一致，用于演示资源包导入校验与槽位绑定，不改变默认画面。",
+  "files": [
+    {
+      "bytes": 109025,
+      "path": "files/plaster.png",
+      "sha256": "5a3ae790bf66e1ee5e100f18d0aa04cb94b924df71e65fc074121cbb277a749d",
+      "slot": "plaster",
+      "type": "texture"
+    },
+    {
+      "bytes": 172211,
+      "path": "files/roof_tile.png",
+      "sha256": "8fe0c06a49c8305686a61faec1bf2472880d59958e06c7405e96bd8ef48bd4eb",
+      "slot": "roof_tile",
+      "type": "texture"
+    },
+    {
+      "bytes": 119709,
+      "path": "files/stone_slab.png",
+      "sha256": "c3023d48d07eba264a499cfb0bd343e081de3a2e5d4fdabb63466873a176b99a",
+      "slot": "stone_slab",
+      "type": "texture"
+    }
+  ],
+  "format": "guofengpack",
+  "formatVersion": 1,
+  "license": "示例贴图由本工程程序化生成，可随本工程自由使用；外部生成素材请自行登记来源与许可",
+  "name": "国风基础示例包",
+  "prompts": [
+    {
+      "bytes": 2749,
+      "id": "tex_plaster_wall",
+      "path": "prompts/tex_plaster_wall.json",
+      "sha256": "08520b5f4295884b59f2b818b9dbb5b17a190753438f457423e04f1b4484e3a3",
+      "title": "白墙灰泥贴图"
+    },
+    {
+      "bytes": 2636,
+      "id": "tex_roof_tile",
+      "path": "prompts/tex_roof_tile.json",
+      "sha256": "af952beef20f0e260fad71fa99c12d14a56150597a5281551ae49608b72c4e77",
+      "title": "黛瓦 / 青瓦屋面材质"
+    },
+    {
+      "bytes": 2755,
+      "id": "tex_stone_slab",
+      "path": "prompts/tex_stone_slab.json",
+      "sha256": "d4c8618b69f406487202f442591e22f6242c72aecf87853ee6be041be5c60867",
+      "title": "青石板路面（干 / 湿两版）"
+    },
+    {
+      "bytes": 3101,
+      "id": "char_guofeng_resident",
+      "path": "prompts/char_guofeng_resident.json",
+      "sha256": "3105e397d2bdac6ea4892e708654d02309d853b4e1b8351f9846d8ed29a9075c",
+      "title": "国风居民 2D 厚涂立绘 / 行走帧"
+    },
+    {
+      "bytes": 2956,
+      "id": "mood_morning_rain",
+      "path": "prompts/mood_morning_rain.json",
+      "sha256": "b83b41d5665c4d5be7832e88d4c92b99544ee80c88a474a2f390d89c9cb065be",
+      "title": "晨雾 / 雨夜氛围概念图与光照参考"
+    }
+  ],
+  "slots": {
+    "plaster": "files/plaster.png",
+    "roof_tile": "files/roof_tile.png",
+    "stone_slab": "files/stone_slab.png"
+  },
+  "version": "0.1.0"
+}

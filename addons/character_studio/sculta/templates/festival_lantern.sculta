@@ -1,0 +1,38 @@
+# 檐下红灯笼 · Sculta-Pipe 参数化模板（CharacterStudio 2.1）
+# 坐标：Z 向上；1 单位 = 1m；球心在 Z=0，可直接摆到檐下。
+
+hook = torus(0.06, 0.018, segs=16, rings=8)
+  | rot(90, 0, 0)
+  | move(0, 0, 0.40)
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+
+body = revolve([(0.0, -0.34), (0.14, -0.31), (0.25, -0.20), (0.31, -0.08), (0.32, 0.0), (0.31, 0.08), (0.25, 0.20), (0.14, 0.31), (0.0, 0.34)], segs=28)
+  | mat("lantern_red", color=(0.80, 0.12, 0.06), roughness=0.58, emissive=(0.40, 0.055, 0.02), emissive_strength=1.5)
+
+rib_ring_top = torus(0.255, 0.012, segs=28, rings=8)
+  | move(0, 0, 0.19)
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+rib_ring_mid = torus(0.322, 0.012, segs=28, rings=8)
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+rib_ring_bot = torus(0.255, 0.012, segs=28, rings=8)
+  | move(0, 0, -0.19)
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+
+cap_top = cyl(0.13, 0.07, segs=24, at=(0, 0, 0.37))
+  | bevel(top_rim, 0.015)
+  | mat("lantern_wood", color=(0.17, 0.09, 0.055), roughness=0.68)
+cap_bot = cyl(0.12, 0.07, segs=24, at=(0, 0, -0.37))
+  | bevel(bottom_rim, 0.015)
+  | mat("lantern_wood", color=(0.17, 0.09, 0.055), roughness=0.68)
+
+stem = cyl(0.02, 0.16, segs=12, at=(0, 0, -0.47))
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+tassel = cone(0.06, 0.015, 0.40, segs=16)
+  | move(0, 0, -0.74)
+  | mat("lantern_red", color=(0.66, 0.095, 0.05), roughness=0.72)
+tassel_bead = sphere(0.045, segs=16)
+  | move(0, 0, -0.57)
+  | mat("lantern_gold", color=(0.88, 0.66, 0.26), metallic=0.7, roughness=0.34)
+tassel_tip = sphere(0.035, segs=14)
+  | move(0, 0, -0.96)
+  | mat("lantern_red", color=(0.70, 0.10, 0.05), roughness=0.68)

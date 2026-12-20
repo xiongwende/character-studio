@@ -1,0 +1,15 @@
+{
+  "age": "old",
+  "build": "stout",
+  "ghost": false,
+  "hat": "straw",
+  "id": "npc_shuitian_li",
+  "identity": "farmer",
+  "name": "李田头",
+  "outfit": "farming",
+  "palette": "zhuqing",
+  "prop": "hoe",
+  "seed": 104,
+  "template": "human_std3d",
+  "title": "乡老 · 水田乡"
+}

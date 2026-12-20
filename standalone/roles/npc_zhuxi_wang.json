@@ -1,0 +1,15 @@
+{
+  "age": "mid",
+  "build": "slim",
+  "ghost": false,
+  "hat": "felt_cap",
+  "id": "npc_zhuxi_wang",
+  "identity": "paper",
+  "name": "王纸倌",
+  "outfit": "paper",
+  "palette": "yuebai",
+  "prop": "brush",
+  "seed": 106,
+  "template": "human_std3d",
+  "title": "乡老 · 竹溪乡"
+}

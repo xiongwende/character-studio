@@ -1,0 +1,97 @@
+{
+  "id": "painted_batch_v0_2",
+  "title": "国风手绘资产包 v0.2 · 生成记录（豆包生图 image_gen + 程序化 GLB）",
+  "created": "2026-12-19",
+  "tool": "豆包 image_gen（AI 生图；透明底项使用 transparent=true）；GLB 由本工程 Python 脚本程序化拼装",
+  "license_note": "AI 生成厚涂素材，非人工手绘；本项目自用，未使用任何第三方或原版 Elin 素材。提示词为要点记录（贴图/角色项由生成时指令整理，水纹/远山为原样提示词）。",
+  "items": [
+    {
+      "slot": "plaster",
+      "title": "白墙灰泥",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；宣纸白（#EFE7D6 基底）灰泥旧墙、灰青水渍、细裂纹、少量青苔；题材：白墙灰泥",
+      "source_url": "https://aka.doubaocdn.com/s/g4OsxSMs9L",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "roof_tile",
+      "title": "黛瓦屋面",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；青黛色传统瓦片屋面、竖向瓦垄排列整齐、瓦面磨损与淡苔；题材：黛瓦屋面",
+      "source_url": "https://aka.doubaocdn.com/s/zd0Licxbg9",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "stone_slab",
+      "title": "青石板路面",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；青灰色石板路面、错缝铺砌、石面微湿反光、缝隙青苔；题材：青石板路",
+      "source_url": "https://aka.doubaocdn.com/s/VXG9H13Es1",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "ground_grass",
+      "title": "草坡地表",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；低对比青绿色草坡地表、细密草簇、颜色柔和不抢主街；题材：草坡地表",
+      "source_url": "https://aka.doubaocdn.com/s/FwHPUfUpIq",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "earth",
+      "title": "土路 / 路缘",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；暖褐色夯土路、细砂砾与浅车辙纹；题材：土路路面",
+      "source_url": "https://aka.doubaocdn.com/s/CVcmVQKy3R",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "wood_dark",
+      "title": "深色木构",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；深赭色老木构、竖向木纹与木节、哑光；题材：深色木构",
+      "source_url": "https://aka.doubaocdn.com/s/Uklx2uCrHs",
+      "note": "1536×1536 → 512×512，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "wood_warm",
+      "title": "暖木板",
+      "kind": "texture",
+      "prompt": "国风2.5D厚涂游戏无缝平铺材质贴图，俯视正投影/平面满幅，均匀散射光、无强方向阴影、无文字无水印，seamless tileable albedo texture；暖金褐色木板、竖向木纹、清漆微弱反光；题材：暖木板",
+      "source_url": "https://aka.doubaocdn.com/s/tSlIek0P8g",
+      "note": "1536×1536 → 512×512，半幅滚动+四周羽化无缝"
+    },
+    {
+      "slot": "water",
+      "title": "溪水水纹（登记/参考）",
+      "kind": "texture",
+      "prompt": "国风厚涂游戏无缝平铺水纹贴图，俯视正投影平面满幅，青碧色溪水底色，细腻的手绘水波纹与柔和的水面反光高光，零散白色泡沫拉丝与几处浅色涟漪圆圈，色彩清透低对比，均匀散射光无强方向阴影，画面四边可无缝平铺；无岸边无石头无荷叶无文字无水印，seamless tileable albedo texture",
+      "source_url": "https://aka.doubaocdn.com/s/dz1vxYOwIJ",
+      "note": "1536×1536 → 1024×1024，半幅滚动+四周羽化无缝；舞台水面仍由 water.gdshader 程序化渲染，不采样此图"
+    },
+    {
+      "slot": "ahe",
+      "title": "阿禾 · 厚涂纸片人",
+      "kind": "character",
+      "prompt": "国风2.5D厚涂角色立绘，阿禾：青年，青绿交领短袍+赭色袖缘+白色围裙+布鞋，梳发髻插木簪，手提竹篮；正面全身站姿，脚底对齐画幅底部中心，人物占画幅高度约80%，柔和侧逆电影光，透明背景，无文字无水印",
+      "source_url": "https://aka.doubaocdn.com/s/iouCDB8tak",
+      "note": "1254×1881 RGBA → 裁透明边 → 768×1152 RGBA（人物占高 84%，脚底距底 8px，水平居中）"
+    },
+    {
+      "slot": "res_gu",
+      "title": "顾婶 · 厚涂纸片人",
+      "kind": "character",
+      "prompt": "国风2.5D厚涂角色立绘，顾婶：温厚中年妇人，藕紫色交领长袍+淡青袖缘+白色围裙+深色裙，挽髻，手提竹篮；正面全身站姿，脚底对齐画幅底部中心，人物占画幅高度约80%，柔和侧逆电影光，透明背景，无文字无水印",
+      "source_url": "https://aka.doubaocdn.com/s/lOnLkxfWHn",
+      "note": "1254×1881 RGBA → 裁透明边 → 768×1152 RGBA（人物占高 84%，脚底距底 8px，水平居中）"
+    },
+    {
+      "slot": "model_shop",
+      "title": "云溪铺面 A（GLB 建筑件）",
+      "kind": "glb",
+      "prompt": "程序化拼装（非 AI 生成）：粉墙 + 黛瓦曲面举折屋面（含瓦垄肋、正脊、翘角）+ 深色木构梁柱 + 木格门窗纸心 + 描金匾额 + 两盏檐下灯笼 + 三叠马头墙 + 石台基台阶；1 单位=1m，脚底 y=0，正面 +Z",
+      "source_url": "",
+      "note": "make_jiangnan_shop_glb.py 生成，2892 三角面 / 8 材质槽 / 约 5.5×4.3×4.3 m"
+    }
+  ]
+}

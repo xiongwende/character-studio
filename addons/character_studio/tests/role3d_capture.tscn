@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/character_studio/tests/role3d_capture.gd" id="1"]
+
+[node name="Role3dCapture" type="Node"]
+script = ExtResource("1")

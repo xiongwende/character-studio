@@ -1,0 +1,15 @@
+{
+  "age": "old",
+  "build": "slim",
+  "ghost": false,
+  "hat": "cloth_cap",
+  "id": "res_fuzi",
+  "identity": "scholar",
+  "name": "夫子先生",
+  "outfit": "scholar",
+  "palette": "dianlan",
+  "prop": "book",
+  "seed": 108,
+  "template": "human_std3d",
+  "title": "先生 · 蒙馆"
+}

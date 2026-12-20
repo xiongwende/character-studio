@@ -1,0 +1,71 @@
+{
+  "favorite": false,
+  "id": "char_guofeng_resident",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "pixel art, pixelated, flat cartoon, hard outlines, crude low-poly blocks, text, watermark, logo, signature, wrong perspective, cropped, baked directional shadows, blown highlights, dirty noise",
+  "negative_zh": "像素化，像素点阵，卡通平涂，硬边黑描线，低模粗糙块面，文字水印，logo，签名，错误透视，裁切，强方向烘焙阴影，过曝死白，脏乱噪点",
+  "notes": "旧 192×288 图集仅做兜底；厚涂立绘放入角色槽后舞台纸片人立即替换。",
+  "output": "",
+  "positive_en": "Chinese guofeng painterly character standee: {subject}, {style}, {era}, {material}, {color}, {light}, {camera}, {resolution}, transparent background PNG, full body with hands and feet uncropped, clean silhouette, game billboard character art",
+  "positive_zh": "国风 2.5D 厚涂角色立绘：{subject}，{style}，{era}，{material}，{color}，{light}，{camera}，{resolution}，透明背景 PNG，完整全身含手脚不裁切，清晰外轮廓，游戏纸片人立绘",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "ahe",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "anchor": "脚底中心对齐底边",
+    "directions": "正面 1 张优先；四向/行走帧按槽位约定命名",
+    "format": "PNG（RGBA 透明底）",
+    "naming": "assets/art/stage/characters/<id>/idle_down.png 或资源包角色槽",
+    "size": "≥512×768（推荐 768×1152）；半身立绘 ≥768×960"
+  },
+  "tags": [
+    "角色",
+    "立绘",
+    "厚涂",
+    "透明底",
+    "纸片人"
+  ],
+  "title": "国风居民 2D 厚涂立绘 / 行走帧",
+  "type": "角色",
+  "use": "舞台纸片人用国风居民厚涂立绘（待机/行走），透明底，四向或单朝正面；也可产出半身立绘。",
+  "variables": {
+    "camera": {
+      "default": "正面全身站姿，脚底对齐画幅底部中心，人物占画幅高度约 78%",
+      "label": "构图/机位"
+    },
+    "color": {
+      "default": "石绿、鹅黄与朱砂点缀，肤色温润",
+      "label": "主色"
+    },
+    "era": {
+      "default": "宋明江南市井",
+      "label": "朝代元素"
+    },
+    "light": {
+      "default": "柔和侧逆电影光，轮廓清晰，面部干净通透",
+      "label": "光照"
+    },
+    "material": {
+      "default": "工笔重彩人物加上厚涂笔触，衣料垂坠有层次，眼神生动",
+      "label": "材质"
+    },
+    "resolution": {
+      "default": "单帧 ≥512×768（推荐 768×1152），RGBA 透明底",
+      "label": "分辨率"
+    },
+    "style": {
+      "default": "国风 2.5D 厚涂，宋画青绿山水与界画楼阁气质，电影感强明暗光影",
+      "label": "风格"
+    },
+    "subject": {
+      "default": "江南茶肆少女阿禾，青绿襦裙、白围裙、发髻木簪，手提竹篮",
+      "label": "主体"
+    },
+    "tris": {
+      "default": "—",
+      "label": "面数预算"
+    }
+  },
+  "version": "1.0.0"
+}
