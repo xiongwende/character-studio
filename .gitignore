@@ -1,0 +1,16 @@
+# Godot 4 generated cache
+.godot/
+
+# Local build / test outputs (screenshots, logs, history)
+build/
+dist/
+*.log
+
+# External tools installed locally (not distributed with the plugin)
+tools/sculta/
+tools/ecosystem/
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
