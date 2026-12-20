@@ -1,10 +1,11 @@
 @tool
 extends Control
-## 随机人物工坊 R1 · 静态四向预览控件
-## 上方大图显示当前方向；下方四个缩略图可点击切换方向；可叠加安全框 / 骨架点 / 脚底锚点 / 粗略包围盒。
-## 只负责画，不生成图片；图片由 paperdoll_panel 调用 CharacterRenderer 生成后传入。
+## 随机人物工坊 R2 · 四向静态 + 动作帧预览控件
+## 上方大图显示当前方向（静态单张，或当前动作的当前帧）；下方四个缩略图可点击切换方向；
+## 可叠加安全框 / 骨架点 / 脚底锚点 / 粗略包围盒。只负责画，不生成图片；图片由 paperdoll_panel 生成后传入。
 
 signal direction_selected(dir: String)
+signal frame_advance_requested(dir: String)
 
 const BodyFormula := preload("res://addons/character_studio/paperdoll/formula/body_formula.gd")
 const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
@@ -24,6 +25,13 @@ var bg_mode := "paper"  # paper / dark
 var textures: Dictionary = {}
 var spec_info: Dictionary = {}
 var _thumb_dirs: Array[String] = ["down", "up", "left", "right"]
+# R2 动作预览：anim_textures[dir] = Array[ImageTexture]（6 帧）；为空时退回静态纹理
+var anim_textures: Dictionary = {}
+var action_id := ""
+var action_label := ""
+var frame_index := 0
+var frame_count := 0
+var frame_fps := 8
 
 
 func _ready() -> void:
@@ -39,13 +47,62 @@ func set_images(texs: Dictionary) -> void:
 	queue_redraw()
 
 
-func set_character(spec: Dictionary) -> void:
-	var params: Dictionary = spec.get("params", {})
-	if params.is_empty():
+func set_character(spec: Dictionary, pose: Dictionary = {}) -> void:
+	var params_raw: Variant = spec.get("params", {})
+	if not (params_raw is Dictionary) or (params_raw as Dictionary).is_empty():
 		spec_info = {}
 	else:
-		spec_info = BodyFormula.compute(params)
+		var params: Dictionary = (params_raw as Dictionary).duplicate(true)
+		params["archetype"] = String(spec.get("archetype", ""))
+		spec_info = BodyFormula.compute(params, pose)
+		spec_info["archetype"] = String(spec.get("archetype", ""))
 	queue_redraw()
+
+
+func set_animation_frames(texs: Dictionary, aid: String, label: String, fps: int = 8, fi: int = 0, total_frames: int = 0) -> void:
+	## texs: {dir: Array[Texture2D]}；传空字典 = 回到静态模式
+	anim_textures = texs
+	action_id = aid
+	action_label = label
+	frame_fps = fps
+	frame_count = total_frames
+	if frame_count <= 0 and anim_textures.has("down") and anim_textures["down"] is Array:
+		frame_count = (anim_textures["down"] as Array).size()
+	frame_index = clampi(fi, 0, maxi(0, frame_count - 1))
+	queue_redraw()
+
+
+func clear_animation_frames() -> void:
+	anim_textures = {}
+	action_id = ""
+	action_label = ""
+	frame_count = 0
+	frame_index = 0
+	queue_redraw()
+
+
+func set_frame(fi: int) -> void:
+	frame_index = clampi(fi, 0, maxi(0, frame_count - 1))
+	queue_redraw()
+
+
+func is_animation_mode() -> bool:
+	return not anim_textures.is_empty()
+
+
+func _display_tex_for(dir: String, use_frame: int = -1) -> Texture2D:
+	## 动作模式下取该方向对应帧（默认当前帧）；没有动作帧或切回静态时取静态四向图
+	if not anim_textures.is_empty() and anim_textures.has(dir):
+		var arr: Variant = anim_textures[dir]
+		if arr is Array and not (arr as Array).is_empty():
+			var idx: int = frame_index if use_frame < 0 else use_frame
+			idx = clampi(idx, 0, (arr as Array).size() - 1)
+			var t: Variant = (arr as Array)[idx]
+			if t is Texture2D:
+				return t as Texture2D
+	if use_frame > 0:
+		return null
+	return textures.get(dir, null) as Texture2D
 
 
 func set_direction(dir: String) -> void:
@@ -118,15 +175,21 @@ func _draw() -> void:
 	var frame := mr.grow(6.0)
 	draw_rect(frame, card_col, true)
 	draw_rect(frame, border_col, false, 1.5)
-	var tex: Texture2D = textures.get(current_dir, null) as Texture2D
+	var tex: Texture2D = _display_tex_for(current_dir)
 	if tex != null:
 		draw_texture_rect(tex, mr, false)
 	else:
 		var f := ThemeDB.fallback_font
-		draw_string(f, mr.position + Vector2(0.0, mr.size.y * 0.5), "点击【随机一个人】生成静态四向预览", HORIZONTAL_ALIGNMENT_CENTER, mr.size.x, 13, muted_col)
-	# 顶部角标：当前方向
+		draw_string(f, mr.position + Vector2(0.0, mr.size.y * 0.5), "点击【随机一个人】生成四向预览", HORIZONTAL_ALIGNMENT_CENTER, mr.size.x, 13, muted_col)
+		if _has_any_texture():
+			draw_string(f, mr.position + Vector2(0.0, mr.size.y * 0.5 + 18.0), "当前方向帧还在渲染…", HORIZONTAL_ALIGNMENT_CENTER, mr.size.x, 11, muted_col)
+	# 顶部角标：当前方向（静态 / 当前动作 + 帧号 + fps）
 	var f2 := ThemeDB.fallback_font
-	var tag := "%s · 静态（R1 不含动画/影子）" % String(DIR_LABELS.get(current_dir, current_dir))
+	var tag := ""
+	if is_animation_mode() and action_id != "":
+		tag = "%s · %s · 第 %d/%d 帧 · %dfps" % [String(DIR_LABELS.get(current_dir, current_dir)), action_label, frame_index + 1, maxi(1, frame_count), frame_fps]
+	else:
+		tag = "%s · 静态（R1 不含动画/影子）" % String(DIR_LABELS.get(current_dir, current_dir))
 	var tag_w := f2.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 14.0
 	draw_rect(Rect2(14.0, 12.0, tag_w, 20.0), Color(0.08, 0.10, 0.11, 0.72), true)
 	draw_string(f2, Vector2(21.0, 26.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f0cf88"))
@@ -143,11 +206,16 @@ func _draw() -> void:
 		draw_rect(cell, card_col if not active else (Color("#2c2a21") if dark else Color("#fff7e4")), true)
 		draw_rect(cell, UiKit.C_GOLD if active else border_col, false, 2.0 if active else 1.0)
 		var ir := _thumb_image_rect(cell)
-		var t: Texture2D = textures.get(d, null) as Texture2D
+		# 缩略图：动作模式下用该方向第 0 帧；静态模式用静态四向图
+		var t: Texture2D = _display_tex_for(d, 0) if is_animation_mode() else (textures.get(d, null) as Texture2D)
 		if t != null:
 			draw_texture_rect(t, ir, false)
 		var lab := String(DIR_LABELS.get(d, d))
 		draw_string(f2, Vector2(cell.position.x, cell.end.y - 5.0), lab, HORIZONTAL_ALIGNMENT_CENTER, cell.size.x, 11, UiKit.C_GOLD_HI if active else text_col)
+
+
+func _has_any_texture() -> bool:
+	return not textures.is_empty() or not anim_textures.is_empty()
 
 
 func _to_px(rect: Rect2, local: Vector2) -> Vector2:
@@ -203,7 +271,7 @@ func _draw_skeleton(mr: Rect2) -> void:
 	if current_dir == "left" or current_dir == "right":
 		joints = _joints_for_side(current_dir == "left")
 	else:
-		joints = (BodyFormula.build_skeleton(spec_info)["joints"] as Dictionary).duplicate()
+		joints = (BodyFormula.build_skeleton(spec_info, current_dir)["joints"] as Dictionary).duplicate()
 		if current_dir == "up":
 			for k in joints.keys():
 				var v: Vector2 = joints[k]
@@ -262,6 +330,11 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			# 动作模式下：点中央大图 = 单步切到下一帧（暂停时方便逐帧看动作）
+			if is_animation_mode() and _main_rect().has_point(mb.position):
+				frame_advance_requested.emit(current_dir)
+				accept_event()
+				return
 			var cells := _thumb_cell_rects()
 			for i in range(cells.size()):
 				if (cells[i] as Rect2).has_point(mb.position):

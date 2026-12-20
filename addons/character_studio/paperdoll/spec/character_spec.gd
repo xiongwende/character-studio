@@ -8,6 +8,9 @@ const CompatRules := preload("res://addons/character_studio/paperdoll/parts/comp
 const LibraryData := preload("res://addons/character_studio/paperdoll/library/library_data.gd")
 
 const SCHEMA_VERSION := 1
+## R2 人体公式代数标记：新导出/保存的档案带 formula_gen=2；R1 旧存档没有这个字段（视为 1，只读兼容 + 迁移提示）。
+## 不参与 state_hash（保持 R1 指纹算法与旧测试不变），仅用于识别人工/旧档版本。
+const FORMULA_GEN := 2
 
 
 static func deep_copy(v: Variant) -> Variant:
@@ -60,6 +63,8 @@ static func normalize(spec: Dictionary) -> Dictionary:
 	var out: Dictionary = spec.duplicate(true)
 	out["schema"] = int(out.get("schema", SCHEMA_VERSION))
 	out["ruleset_version"] = String(out.get("ruleset_version", ParamSchema.RULESET_VERSION))
+	if out.has("formula_gen"):
+		out["formula_gen"] = int(out["formula_gen"])
 	out["seed"] = int(out.get("seed", 1))
 	out["batch_index"] = int(out.get("batch_index", 0))
 	var arch := String(out.get("archetype", "clean_youth"))
@@ -316,6 +321,7 @@ static func out_of_default(spec: Dictionary) -> Dictionary:
 
 static func export_dict(spec: Dictionary) -> Dictionary:
 	var out := normalize(spec)
+	out["formula_gen"] = FORMULA_GEN
 	out["unlocked"] = out.get("unlocked", []).duplicate()
 	out["out_of_default"] = out_of_default(out)
 	out["hash"] = state_hash(out)

@@ -1,7 +1,9 @@
 extends RefCounted
-## 随机人物工坊 R1 · 身形骨架公式 F1–F4 / F12 / F15（静态站立）
+## 随机人物工坊 R2 · 身形骨架公式 F1–F4 / F12 / F15（静态 + 动作姿态）
 ## 坐标：1× 单格 192×288；锚点像素 (96,270)；局部坐标 x 向右、y 向上。
-## 标准成人 H0 = 214，头高 44，头宽 34，颈长 7。所有输出仅由 params 决定，不依赖随机数。
+## 标准成人 H0 = 214，头高 44，头宽 34，颈长 7。所有输出仅由 params + 可选 pose 决定，不依赖随机数。
+## R2：compute(params, pose) 支持动作姿态（手臂肩/肘、腿胯/膝/提腿/外展/踝），并按支撑脚落地自动算 ground_dy；
+## 次级骨架点由 12 个扩到 40+（锁骨、肩胛、臂中段、手掌/指尖、腿中段、脚跟/脚掌、五官锚点等）。
 
 const H0 := 214.0
 const BASE_HEAD_H := 44.0
@@ -19,7 +21,7 @@ static func pget(params: Dictionary, id: String, fallback: float = 0.0) -> float
 	return float(params.get(id, fallback))
 
 
-static func compute(params: Dictionary) -> Dictionary:
+static func compute(params: Dictionary, pose: Dictionary = {}) -> Dictionary:
 	var height := pget(params, "height", 1.0)
 	var hunch := pget(params, "hunch", 0.0)
 	var head_scale := pget(params, "head_scale", 1.0)
@@ -121,11 +123,73 @@ static func compute(params: Dictionary) -> Dictionary:
 		"profile_keys": profile_keys,
 		"side_lean": hunch * 6.0 * kw,
 		"head_forward": hunch * 4.5 * kw,
+		"archetype": String(params.get("archetype", "")),
+		"pose": pose.duplicate(true),
 	}
 	info["profile_keys_sorted"] = _keys_ascending(profile_keys)
 	info["max_half_width"] = _compute_max_half(info)
-	info["skeleton"] = build_skeleton(info)
+	# 动作姿态：先按侧视/正视两套腿链求支撑脚落地偏移（无姿态时都为 0）
+	info["ground_dy_side"] = _compute_ground_dy(info, true)
+	info["ground_dy_front"] = _compute_ground_dy(info, false)
+	info["ground_dy"] = info["ground_dy_front"]
+	info["skeleton"] = build_skeleton(info, "down")
 	return info
+
+
+static func has_pose(info: Dictionary) -> bool:
+	var p: Variant = info.get("pose", {})
+	return p is Dictionary and not (p as Dictionary).is_empty()
+
+
+static func pose_arm(info: Dictionary, side: int) -> Dictionary:
+	var p: Variant = info.get("pose", {})
+	if not (p is Dictionary):
+		return {"shoulder": 0.0, "elbow": 0.0, "shrug": 0.0}
+	var pd: Dictionary = p
+	var tag := "arm_L" if side < 0 else "arm_R"
+	var src: Variant = pd.get(tag, {})
+	var d: Dictionary = src if src is Dictionary else {}
+	return {
+		"shoulder": float(d.get("shoulder", 0.0)),
+		"elbow": float(d.get("elbow", 0.0)),
+		"shrug": float(d.get("shrug", 0.0)),
+	}
+
+
+static func pose_leg(info: Dictionary, side: int) -> Dictionary:
+	var p: Variant = info.get("pose", {})
+	if not (p is Dictionary):
+		return {"hip": 0.0, "knee": 0.0, "lift": 0.0, "out": 0.0, "ankle": 0.0}
+	var pd: Dictionary = p
+	var tag := "leg_L" if side < 0 else "leg_R"
+	var src: Variant = pd.get(tag, {})
+	var d: Dictionary = src if src is Dictionary else {}
+	return {
+		"hip": float(d.get("hip", 0.0)),
+		"knee": float(d.get("knee", 0.0)),
+		"lift": float(d.get("lift", 0.0)),
+		"out": float(d.get("out", 0.0)),
+		"ankle": float(d.get("ankle", 0.0)),
+	}
+
+
+static func ground_dy_for(info: Dictionary, view: String) -> float:
+	var is_side := view == "left" or view == "right"
+	return float(info.get("ground_dy_side", 0.0)) if is_side else float(info.get("ground_dy_front", 0.0))
+
+
+static func _compute_ground_dy(info: Dictionary, side_view: bool) -> float:
+	if not has_pose(info):
+		return 0.0
+	var view := "right" if side_view else "down"
+	var l_min := 1e9
+	for side in [-1, 1]:
+		var l := _leg_chain_raw(info, side, view)
+		l_min = minf(l_min, (l["ankle"] as Vector2).y)
+	var y_ankle: float = float(info["y_ankle"])
+	var dy: float = y_ankle - l_min
+	# 限制夸张姿态导致整体过度下沉/上升
+	return clampf(dy, -0.30 * float(info["leg_span"]), 0.30 * float(info["leg_span"]))
 
 
 static func _keys_ascending(keys: Array) -> Array:
@@ -159,12 +223,26 @@ static func torso_half_at(info: Dictionary, y: float) -> float:
 		half = float(keys[keys.size() - 1][1])
 	else:
 		half = float(keys[keys.size() - 1][1])
+		# R2：Catmull-Rom 平滑过渡（肩→胸→腰→胯→裆），不再是一条条直线折角
 		for i in range(keys.size() - 1):
 			var a: Array = keys[i]
 			var b: Array = keys[i + 1]
 			if y >= float(a[0]) and y <= float(b[0]):
 				var t: float = (y - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0]))
-				half = lerpf(float(a[1]), float(b[1]), t)
+				var p0: Array = keys[maxi(0, i - 1)]
+				var p3: Array = keys[mini(keys.size() - 1, i + 2)]
+				var v0 := float(p0[1])
+				var v1 := float(a[1])
+				var v2 := float(b[1])
+				var v3 := float(p3[1])
+				var t2 := t * t
+				var t3 := t2 * t
+				half = 0.5 * ((2.0 * v1) + (-v0 + v2) * t + (2.0 * v0 - 5.0 * v1 + 4.0 * v2 - v3) * t2 + (-v0 + 3.0 * v1 - 3.0 * v2 + v3) * t3)
+				# 防止过冲：夹在相邻两控制点范围外扩 6% 以内
+				var lo := minf(v1, v2)
+				var hi := maxf(v1, v2)
+				var pad := (hi - lo) * 0.06 + 0.25
+				half = clampf(half, lo - pad, hi + pad)
 				break
 	# 肚子鼓包：只在躯干段内生效；即使驼背也保留
 	if y <= float(info.get("y_shoulder_base", 1e9)) and y >= float(info.get("y_crotch", -1e9)):
@@ -185,21 +263,23 @@ static func arm_chain(info: Dictionary, side: int, view: String) -> Dictionary:
 	var s := 1.0 if side >= 0 else -1.0
 	var kw: float = float(info["kw"])
 	var is_side := view == "left" or view == "right"
-	var shoulder := Vector2(s * float(info["x_shoulder"]), float(info["y_shoulder_joint"]))
+	var ap := pose_arm(info, side)
+	var shoulder := Vector2(s * float(info["x_shoulder"]), float(info["y_shoulder_joint"]) + float(ap["shrug"]))
 	var up_angle_deg: float
 	var fore_angle_deg: float
 	if is_side:
 		# 侧视统一面向 +x（left 方向最终镜像输出）。side=-1 为远侧手臂、+1 为近侧。
+		# 姿态 shoulder：正=向前抬；elbow：正=前臂相对上臂向前弯（0 时保持 R1 静立角度）
 		var lean: float = float(info.get("side_lean", 0.0)) * 0.8
-		shoulder = Vector2(s * 1.6 * kw + lean, float(info["y_shoulder_joint"]))
-		up_angle_deg = -3.0
-		fore_angle_deg = 7.0
+		shoulder.x = s * 1.6 * kw + lean
+		up_angle_deg = -3.0 + float(ap["shoulder"])
+		fore_angle_deg = up_angle_deg + 10.0 + float(ap["elbow"])
 	else:
-		# 正面/背面：上臂外展 8°，前臂外展 4°（沿肩→肘→腕逐步外张）
-		up_angle_deg = s * 8.0
-		fore_angle_deg = s * 4.0
-	var up_rad := deg_to_rad(up_angle_deg)
-	var fore_rad := deg_to_rad(fore_angle_deg)
+		# 正面/背面：上臂外展 8+shoulder（正=外展抬高），前臂 = 上臂 + s*(-4+elbow)（负 elbow=前臂向内收）
+		up_angle_deg = s * (8.0 + float(ap["shoulder"]))
+		fore_angle_deg = up_angle_deg + s * (-4.0 + float(ap["elbow"]))
+	var up_rad := deg_to_rad(clampf(up_angle_deg, -150.0, 175.0))
+	var fore_rad := deg_to_rad(clampf(fore_angle_deg, -150.0, 185.0))
 	var L_ua: float = float(info["L_ua"])
 	var L_fa: float = float(info["L_fa"])
 	var L_hand: float = float(info["L_hand"])
@@ -222,61 +302,142 @@ static func arm_chain(info: Dictionary, side: int, view: String) -> Dictionary:
 	}
 
 
-static func leg_chain(info: Dictionary, side: int, view: String) -> Dictionary:
+static func _leg_chain_raw(info: Dictionary, side: int, view: String) -> Dictionary:
 	var s := 1.0 if side >= 0 else -1.0
 	var kw: float = float(info["kw"])
 	var is_side := view == "left" or view == "right"
 	var y_hip: float = float(info["y_hip"])
 	var y_knee: float = float(info["y_knee"])
 	var y_ankle: float = float(info["y_ankle"])
+	var foot_h: float = float(info["foot_h"])
+	var lp := pose_leg(info, side)
 	var hip := Vector2(s * float(info["x_hip_joint"]), y_hip)
 	var knee := Vector2(s * float(info["x_knee"]), y_knee)
 	var ankle := Vector2(s * float(info["x_ankle_rest"]), y_ankle)
-	var toe := Vector2(ankle.x + s * 0.8 * kw, float(info["foot_h"]) * 0.35)
-	var heel := Vector2(ankle.x - s * 0.6 * kw, 0.2 * float(info["foot_h"]))
+	var toe := Vector2(ankle.x + s * 0.8 * kw, foot_h * 0.35)
+	var heel := Vector2(ankle.x - s * 0.6 * kw, 0.2 * foot_h)
 	if is_side:
-		# 侧视：双脚前后略微错开，远侧稍后、近侧稍前，避免完全重叠
+		# 侧视：统一面向 +x；无姿态时双脚前后错开（远侧稍后、近侧稍前）
 		var ax := s * 2.0 * kw
 		var lean: float = float(info.get("side_lean", 0.0)) * 0.15
 		hip = Vector2(ax, y_hip)
-		knee = Vector2(ax + lean, y_knee)
-		ankle = Vector2(ax + lean, y_ankle)
-		toe = Vector2(ankle.x + float(info["L_foot"]) * 0.72, 0.28 * float(info["foot_h"]))
-		heel = Vector2(ankle.x - float(info["L_foot"]) * 0.26, 0.28 * float(info["foot_h"]))
+		var L1: float = maxf(1.0, y_hip - y_knee)
+		var L2: float = maxf(1.0, y_knee - y_ankle)
+		var hip_rad := deg_to_rad(clampf(float(lp["hip"]), -80.0, 80.0))
+		var knee_bend := deg_to_rad(clampf(float(lp["knee"]), 0.0, 120.0))
+		var shin_rad := hip_rad - knee_bend
+		knee = hip + Vector2(sin(hip_rad), -cos(hip_rad)) * L1
+		# 默认静立时给一点膝盖前倾，与 R1 基本一致
+		if absf(float(lp["hip"])) < 0.001 and absf(float(lp["knee"])) < 0.001:
+			knee = Vector2(ax + lean, y_knee)
+			ankle = Vector2(ax + lean, y_ankle)
+		else:
+			ankle = knee + Vector2(sin(shin_rad), -cos(shin_rad)) * L2
+		var pitch := deg_to_rad(clampf(float(lp["ankle"]), -60.0, 60.0))
+		var L_foot: float = float(info["L_foot"])
+		toe = ankle + Vector2(L_foot * 0.72, -0.72 * foot_h).rotated(pitch)
+		heel = ankle + Vector2(-L_foot * 0.26, -0.72 * foot_h).rotated(pitch)
+	else:
+		# 正面/背面：lift=提腿高度(px)，out=外展角度(度)，hip/knee 只做很小的屏幕内辅助
+		var lift: float = float(lp["lift"])
+		var out_rad := deg_to_rad(clampf(float(lp["out"]), -30.0, 40.0))
+		var span: float = float(info["leg_span"])
+		var kx: float = float(info["x_knee"]) + sin(out_rad) * span * 0.58 * 1.0 + lift * 0.055
+		var ax2: float = float(info["x_ankle_rest"]) + sin(out_rad) * span * 0.86
+		hip = Vector2(s * float(info["x_hip_joint"]), y_hip - lift * 0.22)
+		knee = Vector2(s * (kx + 0.10 * float(lp["hip"])), y_knee - lift * 0.60)
+		ankle = Vector2(s * ax2, y_ankle - lift)
+		var dy: float = ankle.y - y_ankle
+		toe = Vector2(ankle.x + s * 0.8 * kw, foot_h * 0.35 + dy * 0.65)
+		heel = Vector2(ankle.x - s * 0.6 * kw, 0.2 * foot_h + dy * 0.65)
 	return {
 		"side": side, "view": view, "is_side": is_side,
 		"hip": hip, "knee": knee, "ankle": ankle, "toe": toe, "heel": heel,
 		"R_thigh": float(info["R_thigh"]), "R_knee": float(info["R_knee"]),
 		"R_calf": float(info["R_calf"]), "R_ankle": float(info["R_ankle"]),
 		"L_foot": float(info["L_foot"]), "W_foot": float(info["W_foot"]),
+		"foot_pitch_deg": float(lp["ankle"]),
 	}
 
 
-static func build_skeleton(info: Dictionary) -> Dictionary:
+static func leg_chain(info: Dictionary, side: int, view: String) -> Dictionary:
+	var raw := _leg_chain_raw(info, side, view)
+	var dy := ground_dy_for(info, view)
+	if absf(dy) > 0.0001:
+		var off := Vector2(0.0, dy)
+		for k in ["hip", "knee", "ankle", "toe", "heel"]:
+			raw[k] = (raw[k] as Vector2) + off
+		# 左右两侧都要整体下移同样量才是“身体落地”；单条腿不再重复加（调用方按同一 ground_dy 画全身）
+		# 注：ground_dy_for 对所有部件一致，leg_chain 返回的坐标即最终局部坐标
+	return raw
+
+
+static func build_skeleton(info: Dictionary, view: String = "down") -> Dictionary:
 	var y_hip: float = float(info["y_hip"])
 	var y_chin: float = float(info["y_chin"])
 	var y_top: float = float(info["y_top"])
 	var torso_span: float = float(info["torso_span"])
+	var head_h: float = float(info["head_h"])
+	var R_head: float = float(info["R_head"])
+	var pd: Variant = info.get("pose", {})
+	var pose_d: Dictionary = pd if pd is Dictionary else {}
+	var root_off := Vector2(float(pose_d.get("root_x", 0.0)), ground_dy_for(info, view))
 	var joints := {}
 	joints["root"] = Vector2.ZERO
-	joints["pelvis"] = Vector2(0.0, y_hip)
-	joints["spine"] = Vector2(0.0, y_hip + 0.35 * torso_span)
-	joints["chest"] = Vector2(0.0, y_hip + 0.68 * torso_span)
-	joints["neck"] = Vector2(0.0, float(info["y_shoulder_base"]))
-	joints["head"] = Vector2(0.0, y_chin + 0.45 * float(info["head_h"]))
-	joints["head_top"] = Vector2(0.0, y_top)
+	joints["pelvis"] = Vector2(0.0, y_hip) + root_off
+	joints["hip_center"] = Vector2(0.0, y_hip) + root_off
+	joints["spine"] = Vector2(0.0, y_hip + 0.35 * torso_span) + root_off
+	joints["waist"] = Vector2(0.0, float(info["y_waist"])) + root_off
+	joints["belly"] = Vector2(0.0, float(info["y_belly"])) + root_off
+	joints["chest"] = Vector2(0.0, y_hip + 0.68 * torso_span) + root_off
+	joints["upper_chest"] = Vector2(0.0, float(info["y_chest"]) + 0.12 * torso_span) + root_off
+	joints["back_center"] = Vector2(0.0, float(info["y_chest"]) - 0.16 * torso_span) + root_off
+	joints["neck_base"] = Vector2(0.0, float(info["y_shoulder_base"]) - 0.3 * float(info["neck_len"])) + root_off
+	joints["neck"] = Vector2(0.0, float(info["y_shoulder_base"])) + root_off
+	joints["head"] = Vector2(0.0, y_chin + 0.45 * head_h) + root_off
+	joints["head_top"] = Vector2(0.0, y_top) + root_off
+	joints["chin"] = Vector2(0.0, y_chin) + root_off
+	joints["eye_L"] = Vector2(-0.42 * R_head, y_top - 0.47 * head_h) + root_off
+	joints["eye_R"] = Vector2(0.42 * R_head, y_top - 0.47 * head_h) + root_off
+	joints["nose_tip"] = Vector2(0.0, y_top - 0.60 * head_h) + root_off
+	joints["mouth"] = Vector2(0.0, y_top - 0.78 * head_h) + root_off
+	joints["ear_L"] = Vector2(-0.97 * R_head, y_top - 0.52 * head_h) + root_off
+	joints["ear_R"] = Vector2(0.97 * R_head, y_top - 0.52 * head_h) + root_off
+	joints["head_side_L"] = Vector2(-R_head, y_top - 0.34 * head_h) + root_off
+	joints["head_side_R"] = Vector2(R_head, y_top - 0.34 * head_h) + root_off
 	for side in [-1, 1]:
 		var tag := "L" if side < 0 else "R"
-		var a := arm_chain(info, side, "down")
-		joints["shoulder_" + tag] = a["shoulder"]
-		joints["elbow_" + tag] = a["elbow"]
-		joints["wrist_" + tag] = a["wrist"]
-		var l := leg_chain(info, side, "down")
-		joints["hip_" + tag] = l["hip"]
-		joints["knee_" + tag] = l["knee"]
-		joints["ankle_" + tag] = l["ankle"]
+		var s := -1.0 if side < 0 else 1.0
+		var a := arm_chain(info, side, view)
+		var sh: Vector2 = (a["shoulder"] as Vector2) + root_off
+		var el: Vector2 = (a["elbow"] as Vector2) + root_off
+		var wr: Vector2 = (a["wrist"] as Vector2) + root_off
+		var hc: Vector2 = (a["hand_center"] as Vector2) + root_off
+		var ht: Vector2 = (a["hand_tip"] as Vector2) + root_off
+		joints["shoulder_" + tag] = sh
+		joints["clavicle_" + tag] = Vector2(s * float(info["R_neck"]) * 1.35, float(info["y_shoulder_base"]) - 1.3 * float(info["kw"])) + root_off
+		joints["shoulder_blade_" + tag] = Vector2(sh.x - s * 4.2 * float(info["kw"]), sh.y + 2.2 * float(info["kw"])) + root_off
+		joints["upper_arm_mid_" + tag] = sh.lerp(el, 0.52)
+		joints["elbow_" + tag] = el
+		joints["forearm_mid_" + tag] = el.lerp(wr, 0.52)
+		joints["wrist_" + tag] = wr
+		joints["palm_" + tag] = hc
+		joints["hand_tip_" + tag] = ht
+		var l := leg_chain(info, side, view)
+		var lp: Vector2 = l["hip"]
+		var kn: Vector2 = l["knee"]
+		var an: Vector2 = l["ankle"]
+		joints["hip_" + tag] = lp
+		joints["thigh_mid_" + tag] = lp.lerp(kn, 0.52)
+		joints["knee_" + tag] = kn
+		joints["shin_mid_" + tag] = kn.lerp(an, 0.50)
+		joints["ankle_" + tag] = an
+		joints["heel_" + tag] = l["heel"]
 		joints["toe_" + tag] = l["toe"]
+		joints["ball_" + tag] = an.lerp(l["toe"], 0.62)
+		joints["toe_tip_" + tag] = an.lerp(l["toe"], 1.18)
 	joints["shadow_anchor_mid"] = Vector2(0.0, 0.0)
+	joints["prop_anchor_R"] = joints["palm_R"]
 	var core := {}
 	for name in CORE_JOINT_NAMES:
 		if joints.has(name):
@@ -288,7 +449,7 @@ static func build_skeleton(info: Dictionary) -> Dictionary:
 	return {
 		"joints": joints, "core": core, "secondary": secondary,
 		"core_names": CORE_JOINT_NAMES.duplicate(),
-		"all_names": joints.keys(),
+		"all_names": joints.keys(), "view": view,
 	}
 
 

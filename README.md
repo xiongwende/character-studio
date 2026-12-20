@@ -1,7 +1,18 @@
-# CharacterStudio · 国风 2.5D 工坊（v2.7.0）
+# CharacterStudio · 国风 2.5D 工坊（v2.8.0）
 
 Godot 4.8 编辑器插件：左侧竖导航 + 顶部栏 + 底部任务条的统一工作台，包含 **角色工坊 / 舞台工坊 / 资源包·提示词（ArtPack）/ 建模·烘焙（① 3D 建模 + ② 3D→2D 烘焙 + ③ 矢量设定（可选））/ 随机人物工坊（独立第五入口）** 五个工坊，另有 30 秒使用指南、可选的【AI 生成】通用接口与【工具自检】。
 详细图文说明见仓库 `docs/21-国风2.5D工坊插件使用说明.md`；v2.5/v2.6 任务书与进度见仓库上级计划书（不随 zip 分发）。
+
+## v2.8.0 新增（随机人物工坊 R2：遮挡修复 + 形状化人体公式 + 骨架动作 + 四向行走/动作帧预览与导出）
+
+- **修掉穿透与杂线**：重写渲染器变换栈与层次；衣服/裤子/衣料不再穿透到脸部正面，头饰/披发/络腮胡叠加也不盖住脸部中央；发际线平顺拱形（中心最高、向两侧单调下降）；圆脸妇人/清瘦少年/孩童不再出现胡须；无胡须人物下半脸、脸颊、眼周无头发色块；7 套动作 × 2 帧 × 正侧视复检无衣料入脸。
+- **形状化人体（不是只放大比例）**：新增 `formula/face_shapes.gd` 六套脸型母版（圆/鹅蛋/方/长/心形/菱形，各 9 个半宽曲线控制点）与多母版权重混合；`face_formula.gd` 正面 15 点 Catmull-Rom 加密闭合轮廓、侧面轮廓、4 种眼型/眉鼻嘴角变化；`body_formula.gd` 平滑躯干、姿态链、骨架扩至 `core 20 / all 60 / secondary 27` 关节；`leg_formula.gd` 曲线大腿/小腿/侧视鞋底，换大腿/小腿部件真实改变轮廓；7 种手型（渲染 ≥5 种不同）；8 母版 × 4 向 32 张互不相同。
+- **7 套动作模板与四向动画**：新增 `motion/pose_library.gd`：自然站立 `stand`、普通行走 `walk`、受伤跛行 `injured_walk`、捂伤站立 `injured_hold`、背负重物 `carry`、拄拐/扶墙 `cane`、抬手/持物 `raise`，每套 6 帧 × 4 向（共 168 个姿态帧），含根位移/颠簸/躯干与头旋转/双臂肩肘耸肩/双腿髋膝抬脚外展踝/手型/拐杖道具，全部确定性计算。
+- **预览与逐帧**：中栏方向按钮后新增【动作】下拉（静态四向 + 7 套动作）、【▶ 播放/⏸ 暂停】、【‹】【›】逐帧、帧号标签 `n/6 · 8fps`（静态显示「静态」）；暂停时可点中央大图切下一帧；切方向按需补齐该方向 6 帧并保持播放；静态下点播放自动切到普通行走；动作模式下换母版/改参数/换件重算动作帧；静态四向默认视图与 R1 行为不变。
+- **导出动作帧**：顶栏新增【导出动作帧】（静态未选动作默认导 `walk`）；新增 `motion/animation_exporter.gd`，输出到 `build/stage_studio/exports/paperdoll/pd_<archetype>_<hash8>/animation/<action>/`：24 张单帧 PNG（4 向 × 6 帧，192×288 透明底，`scale 1–4` 可选 384×576）、四向横条精灵表 `sheets/<dir>.png`、总表 `sheets/all_directions.png`、宣纸底预览 `preview.png`、SpriteFrames `<action>.tres`（4 动画各 6 帧、speed=8、loop=true、AtlasTexture region 自动指向横条）、可实例化预览场景 `<action>_preview.tscn`（`PaperdollActionPreview` + `AnimatedSprite2D`）、`character_spec.json`、`frames_meta.json`（v2：帧时长 0.125s、单格/锚点/scale/超采样/状态指纹/各向 region）；`export_all_actions` 可一次导出 7 动作。
+- **R1 旧档只读兼容 + 一键迁移**：`CharacterSpec.FORMULA_GEN=2`；`formula_gen` 写进导出/新档但不进 `state_hash`（`RULESET_VERSION` 仍 `pd-r1-1.0.0`、R1 指纹不变）；载入无 `formula_gen` 的 R1 旧档只读兼容、67 参数/77 槽位不变、按 R2 公式重绘并提示；左栏【迁移当前 R1 旧档为 R2】只补 `formula_gen=2`，点【保存当前】落盘。
+- **版本与实测（2026-12-20）**：`plugin.cfg` 升 `2.8.0`；`compile_check` **68/0**；R2 测试 `paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **41/0**、`paperdoll_r2_export_test` **75/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **53/0**（各 9 张真窗截图）；R1 六套复跑 **43/42/63/26/46/26 全 0 失败**；R1 UI 兼容副本 1280/1920 均 **95/0**；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0；`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败仍为既有队列主线程帧间隔性能断言，阈值未改、失败日志保留）。证据与日志：`build/stage_studio/paperdoll_test/r2/`、`r2_logs/`，R1 正式证据 `r1/` 未覆盖。
+- **如实边界**：R2 仍为二维矢量平涂分件式动画（7 动作 × 4 向 × 6 帧 @8fps），不是 3D 模型演算；**不含**影子图（留 R3）、批量抽屉、完整角色包、动作曲线编辑器/自定义动作录入；不改游戏源码与旧 NPC 素材。
 
 ## v2.7.0 新增（随机人物工坊 R1：参数化 2D 人物底模 + 部件库 + 默认区间 + 静态四向导出）
 
@@ -173,16 +184,16 @@ addons/character_studio/
 │   ├─ presets/                    三套光照预设 + modules_default.json
 │   └─ shaders/ textures/ signs/ samples/
 ├─ vector3d/                       v2.6 矢量设定（标准四格模板 / SVG 检查 / 输入图导出 / 资产存储 / GLB 预览 / 子页面板）
-├─ paperdoll/                      v2.7 随机人物工坊 R1（library/ 8 母版/8 色板/部件库、spec/ 67 参数与角色档案、parts/ 槽位与兼容规则、formula/ F1–F15 与默认/硬区间、render/ 二维矢量平涂四向渲染、ui/ 面板与预览）
+├─ paperdoll/                      v2.8 随机人物工坊 R2（library/ 8 母版/8 色板/部件库、spec/ 67 参数与角色档案、parts/ 槽位与兼容规则、formula/ F1–F15 + 6 套脸型母版多母版混合/平滑躯干/曲线腿/手型、motion/ 7 套动作 × 6 帧姿态库 + 四向动画导出器、render/ 二维矢量平涂四向渲染与遮挡层次、ui/ 面板与动作帧预览）
 ├─ artpack/                        资源包·提示词（统一一二级目录 / 持久化迁移 / pack.json / prompt_workbench.gd / 四视图工作台 / 13 张内置卡）
 ├─ THIRD_PARTY_NOTICES.md / tools_manifest.json
-└─ tests/                          compile_check / paperdoll_*_test（7 个 R1 测试）/ v26_vector3d_test / v25_t1_t3_test / v25_t4_test / v25_t5_test / character_summary_test / v22_feature_test / tool_update_test / artpack_dir_test / ...
+└─ tests/                          compile_check / paperdoll_*_test（7 个 R1 测试 + 4 个 R2 测试：r2_formula / r2_motion / r2_export / r2_ui）/ v26_vector3d_test / v25_t1_t3_test / v25_t4_test / v25_t5_test / character_summary_test / v22_feature_test / tool_update_test / artpack_dir_test / ...
 ```
 
 ## 命令与测试（工程根目录执行）
 
 ```powershell
-python tools/package_character_studio.py        # 打 zip → dist/releases/character-studio-v<plugin.cfg 版本>.zip（当前 v2.7.0）
+python tools/package_character_studio.py        # 打 zip → dist/releases/character-studio-v<plugin.cfg 版本>.zip（当前 v2.8.0）
 godot --headless --path . --script res://addons/character_studio/tests/compile_check.gd
 godot --headless --path . --script res://addons/character_studio/tests/paperdoll_schema_test.gd
 godot --headless --path . --script res://addons/character_studio/tests/paperdoll_guard_test.gd
@@ -192,6 +203,11 @@ godot --headless --path . --script res://addons/character_studio/tests/paperdoll
 godot --headless --path . --script res://addons/character_studio/tests/paperdoll_determinism_test.gd
 godot --path . --resolution 1280x720 --script res://addons/character_studio/tests/paperdoll_r1_ui_test.gd
 godot --path . --resolution 1920x1080 --script res://addons/character_studio/tests/paperdoll_r1_ui_test.gd
+godot --headless --path . --script res://addons/character_studio/tests/paperdoll_r2_formula_test.gd
+godot --headless --path . --script res://addons/character_studio/tests/paperdoll_r2_motion_test.gd
+godot --headless --path . --script res://addons/character_studio/tests/paperdoll_r2_export_test.gd
+godot --path . --resolution 1280x720 --script res://addons/character_studio/tests/paperdoll_r2_ui_test.gd
+godot --path . --resolution 1920x1080 --script res://addons/character_studio/tests/paperdoll_r2_ui_test.gd
 godot --path . --windowed --resolution 1280x720 --script res://addons/character_studio/tests/v26_vector3d_test.gd
 godot --path . --windowed --resolution 1920x1080 --script res://addons/character_studio/tests/v26_vector3d_test.gd
 godot --path . --windowed --resolution 1280x720 --script res://addons/character_studio/tests/v25_t1_t3_test.gd
@@ -211,6 +227,7 @@ godot --path . --resolution 1920x1080 res://addons/character_studio/tests/worksh
 cmd /c tools\build-and-test.cmd
 ```
 
+v2.8.0 实测（2026-12-20）：`compile_check` **68/68**（EXIT=0）；R2 测试 `paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **41/0**、`paperdoll_r2_export_test` **75/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **53 PASS / 0 FAIL**（EXIT=0，各 9 张真窗截图、`ui_export_1280|1920/` walk/cane 导出样本；输出与报告在 `build/stage_studio/paperdoll_test/r2/`、日志 `r2_logs/`）；R1 六套 headless 复跑 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**（`r2/compat_r1/`，R1 正式证据 `r1/` 未覆盖）；旧回归 `v25_t1_t3` **50/0**、`v25_t4` **39/0**、`v25_t5` **81/0**、`character_summary` **117/0**、`v26_vector3d` **93/0**（均 EXIT=0）；22_feature_test **144 PASS / 1 FAIL**（唯一失败仍为既有队列主线程帧间隔 <1500ms 性能断言，阈值未改、失败日志保留）
 v2.7.0 实测（2026-12-20）：`compile_check` **65/65**（EXIT=0）；`paperdoll_schema_test` **43/0**、`paperdoll_guard_test` **42/0**（含 8 母版 × 67 参数软/硬端点各 1072 例全过与极端组合拦截）、`paperdoll_formula_test` **63/0**、`paperdoll_leg_test` **26/0**（10 个腿槽逐项换件像素差异）、`paperdoll_part_rules_test` **46/0**、`paperdoll_determinism_test` **26/0**；`paperdoll_r1_ui_test` 1280×720 与 1920×1080 均 **95 PASS / 0 FAIL**（EXIT=0，各 7 张实窗截图、导出样本 7 文件、报告与日志归档 `build/stage_studio/paperdoll_test/r1/`）；旧回归 `v25_t1_t3` **50/0**、`v25_t4` **39/0**、`v25_t5` **81/0**、`character_summary` **117/0**、`v26_vector3d` **93/0**（均 EXIT=0）；`v22_feature_test` **144 PASS / 1 FAIL**（既有队列主线程帧间隔 <1500ms 性能断言，本轮 2412ms，阈值未改、失败日志保留）；证据 8 母版×四向、50 种子联系表、12 极限样张全部生成并通过严格校验。
 v2.6.0 实测（2026-12-20）：`compile_check` **49/49**（EXIT=0）；新增 `v26_vector3d_test` 1280/1920 均 **68 PASS / 0 FAIL**（EXIT=0，各 13 张实窗截图 + 报告 `build/stage_studio/v260_test_1280|1920/`；覆盖模板/检查反例/导出器/存储/模拟 GLB、人物与物件 UI 全流程、3D 预览、错误态、AI 窗口图生 3D 与带回烘焙页）；旧回归 `v25_t1_t3_test` 1280/1920 均 50/0；`v25_t4_test` 1280/1920 均 39/0；`v25_t5_test` 1280/1920 均 81/0；`character_summary_test` 1280/1920 均 117/0；`artpack_dir_test` 66/0；`tool_update_test` 98/0；`v22_feature_test` 144 PASS / 1 FAIL（唯一失败仍为既有“队列运行期间主线程最大帧间隔 <1500ms”性能断言，本轮 2038ms，阈值未放宽；日志 `build/stage_studio/v260/logs/`）。
 v2.5.0 实测（2026-12-20）：`compile_check` **43/43**（EXIT=0）；`v25_t1_t3_test` 1280/1920 均 **50 PASS / 0 FAIL**；`v25_t4_test` 1280/1920 均 **39 PASS / 0 FAIL**（各 5 张实窗截图，`build/stage_studio/v250_t4_test_1280|1920/`）；`v25_t5_test` 1280/1920 均 **81 PASS / 0 FAIL**（各 5 张实窗截图，`v250_t5_test_1280|1920/`；本地模拟器 + OpenAI 适配器纯函数，未真实联网）；`character_summary_test` 1280/1920 均 **117 PASS / 0 FAIL**；`artpack_dir_test` 1280 **66 PASS / 0 FAIL**；`tool_update_test` 1280 **98 PASS / 0 FAIL**；`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败为既有“队列运行期间主线程最大帧间隔 <1500ms”性能断言，本轮 1770/2597ms，阈值未放宽；旧版失败日志保留 `v250_final_v22_1280*.log`）；重绑重烘阿禾/顾婶后 `assets/art/character_studio_bake/index.json` 为 `baked_ok=2 / baked_issue=0 / legacy_ok=1`；打包 `dist/releases/character-studio-v2.5.0.zip`。
@@ -233,13 +250,14 @@ v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feat
 - P2 只落地统一契约与任务配方入口（`CsToolRuntime`），旧面板内部实现尚未拆分；`auto` 模式未做无人值守后台定时检查。
 - AI 通用接口如实边界：第一版内置“本地模拟器 + OpenAI 兼容（文生图 / 提示词润色）”，图生图只有本地模拟器支持；OpenAI 适配器本轮以纯函数验证请求体/响应解析/HTTP 401/404/429/5xx 错误归一并用缺配置真实失败路径验证，未使用真实 API Key 联网出图，实际出图质量/延迟/额度取决于用户选择的服务商与模型；图生 3D 只有本地模拟器（占位方块 GLB），真实 3D 厂商适配器未接；“自动写入资源槽”为可选开关，默认只自动登记到结果图册，写槽会覆盖槽内文件（可在资源槽页清空回退）；本地模拟结果带底边斜纹并标注“AI 模拟”，不冒充真实作品。
 - 矢量设定（v2.6）如实边界：不做插件内自由矢量画板、不做 AI 厚涂图自动转矢量；真实图生 3D 厂商未接，只能手动导入外部 GLB 或用本地模拟器跑通登记/预览/来源链；外部 GLB 不自动注入现有自动烘焙角色列表（带回烘焙页仅记录路径与边界说明，现有自动烘焙仍用内置角色与绑定源）；Godot SVG 渲染不读 `<text>`，插件内设定稿预览看不到模板文字说明（用矢量软件打开 `sheet.svg` 可见；四格顺序已在预览标题标明）；导出 PNG 为 2×（800×1600/视角），SVG 渐变/蒙版/滤镜可能被 Godot 忽略或仅给提醒。
-- 随机人物工坊（v2.7 R1）如实边界：只交付二维矢量平涂参数底模与四向静态预览/导出，**不含**行走/待机动画帧、纸娃娃绑定出帧、影子图、批量抽屉和完整角色包；动画与影子留待后续阶段；导出 PNG 为静态单张，不能直接当 SpriteFrames 播放；不改游戏源码与旧 NPC 素材。
+- 随机人物工坊（v2.8 R2）如实边界：二维矢量平涂参数底模 + 7 套动作模板 × 4 向 × 6 帧 @8fps 的骨架姿态动画与四向帧导出（单帧 PNG / 精灵表 / SpriteFrames `.tres` / 预览 `.tscn` / `frames_meta.json`），**不是** 3D 模型演算；**不含**影子图（留 R3）、批量抽屉、完整角色包、自定义动作曲线编辑器；R1 静态四向、存档与旧 NPC 素材保持兼容；R1 旧档载入后外观按 R2 新人体公式重绘，需点【迁移当前 R1 旧档为 R2】再保存才成为 R2 新档。
 - 行走图步态修复为“朝向对齐 + 蒙皮权重细化”的刚性分段迈步（4 向 6 帧），仍不是写实级蒙皮；大幅裙摆/长袖动作可能仍需人工挑帧。
 - 主工程 `project.godot` 的插件开关/默认显示键若被 Godot 编辑器保存时删除，需补回 `window/stretch/aspect="keep"` 与 `window/handheld/orientation=0`（否则旧 C# 测试 573/574）。
 - 备份目录（工程外的「备份」与 E 盘 `elin_backup`）不属于工程，整个项目验收完成后整体删除（见备份 README）。
 
 ## 版本
 
+- v2.8.0（2026-12-20）：随机人物工坊 R2——修掉衣服/头饰/背挂/头发穿透脸部与正面杂线；6 套脸型母版与多母版混合曲线轮廓、四眼型/七手型/曲线腿/平滑躯干的新人体公式；骨架扩至核心 20/全部 60 关键点、7 套动作 × 4 向 × 6 帧 @8fps；动作下拉/播放/暂停/逐帧/点中央切帧/方向切换；导出单帧 PNG + 四向精灵表 + 总表 + SpriteFrames `.tres` + 预览 `.tscn` + `frames_meta.json`；R1 旧档只读兼容与一键迁移；`compile_check` 68/68，R2 四套新测试 61/41/75/53+53 全过，R1 六套与 R1 UI 兼容复跑全过。
 - v2.7.0（2026-12-20）：新增独立第五入口「随机人物工坊」R1——67 参数化 2D 矢量平涂底模、8 母版/8 色板、登记部件 171 件与腿部 10 独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过、四向静态预览与 PNG/JSON 导出、保存/载入/坏档拒收；7 个新测试与 5 套旧回归通过；`compile_check` 65/65。
 - v2.6.0（2026-12-20）：建模·烘焙新增「① 矢量设定」子页——标准四格 SVG 模板、SVG 导入检查、导出 3D 输入图（800×1600 白底）、资产清单与来源链、手动导入 GLB 与 3D 预览、AI 通用接口新增 `image_to_3d`（本地模拟器产出占位方块 GLB 并显式标注）；`compile_check` 49/49，新增 `v26_vector3d_test` 68/0（1280/1920），旧回归保持。
 - v2.5.0（2026-12-20）：新手友好重构（统一壳层 + 指南 + 舞台/建模烘焙分级）；提示词四视图工作台（使用/编辑/拼装/结果回填 + 13 张内置卡）；可选 AI 通用接口（B1 调用层 + Mock/OpenAI 兼容适配器 + B2 回填 + 来源链）；行走图步态朝向修复；路径规范化与清理；打包器输出 `dist/releases/`；`compile_check` 43/43。
@@ -249,3 +267,4 @@ v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feat
 - v2.2.0（2026-12-20）：BoneDry 真骨骼、真骨骼烘焙与 SpriteFrames 导出、参数/风格/8192 保护、批量队列、舞台模块库、资产历史回退、core 基础设施、工具自检、ArtPack 一二级目录、打包与文档。
 - v2.1.0（2026-12-20）：Sculta 建模驱动、Hullyeah 碰撞壳、3D→2D 序列帧烘焙。
 - 旧版沿革见 `CHANGELOG.md`。
+

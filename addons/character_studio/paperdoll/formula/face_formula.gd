@@ -1,8 +1,11 @@
 extends RefCounted
-## 随机人物工坊 R1 · 脸型与五官公式 F7–F9
-## 16 点脸型控制点经 Catmull-Rom 采样成平滑轮廓；正面与侧面分开生成，不共用镜像轮廓。
+## 随机人物工坊 R2 · 脸型与五官公式 F7–F9（多母版混合轮廓）
+## R2 起正面脸型不再用固定 16 点比例公式：先由 FaceShapes 把额/颧/颌/颏/脸长/头宽映射到 6 套脸型母版
+## （圆/鹅蛋/方/长/心形/菱形）做加权混合，再取 15 个 v 采样点乘参数微调窗，镜像成 28 点闭合控制点；
+## 侧面轮廓同样受脸型深度、鼻型（点鼻/线鼻）与下颌参数影响；front_control 仍保留 16 个兼容语义点。
 
 const PartLibrary := preload("res://addons/character_studio/paperdoll/parts/part_library.gd")
+const FaceShapes := preload("res://addons/character_studio/paperdoll/formula/face_shapes.gd")
 
 
 static func pget(params: Dictionary, id: String, fallback: float = 0.0) -> float:
@@ -42,54 +45,81 @@ static func compute(params: Dictionary, info: Dictionary, slots: Dictionary = {}
 	var chw := pget(params, "chin_width", 1.0)
 	var asym := pget(params, "asymmetry", 0.004)
 
-	# F7：16 点脸型控制点（u 为 R 的倍数，v 从头顶 0 到下巴 1）
+	var archetype := String(info.get("archetype", ""))
+	# F7：脸型 = 6 套母版混合（圆/鹅蛋/方/长/心形/菱形）+ 参数微调窗
 	# 左右用极小 asymmetry 做手绘微差，但不破坏对称骨架。
 	var r_asym := 1.0 + 0.12 * asym
 	var l_asym := 1.0 - 0.12 * asym
-	var controls_u_v: Array = [
-		Vector2(0.0, 0.0),
-		Vector2(0.55 * fw * r_asym, 0.075),
-		Vector2(0.88 * fw * r_asym, 0.19),
-		Vector2(0.98 * cw * r_asym, 0.40),
-		Vector2(0.95 * cw * r_asym, 0.54),
-		Vector2(0.82 * jw * r_asym, 0.70),
-		Vector2(0.58 * jw * r_asym, 0.84),
-		Vector2(0.30 * chw * r_asym, 0.955),
-		Vector2(0.0, 1.0),
-		Vector2(-0.30 * chw * l_asym, 0.955),
-		Vector2(-0.58 * jw * l_asym, 0.84),
-		Vector2(-0.82 * jw * l_asym, 0.70),
-		Vector2(-0.95 * cw * l_asym, 0.54),
-		Vector2(-0.98 * cw * l_asym, 0.40),
-		Vector2(-0.88 * fw * l_asym, 0.19),
-		Vector2(-0.55 * fw * l_asym, 0.075),
-	]
-	var front_ctrl_pts: Array = []
-	for uv in controls_u_v:
-		front_ctrl_pts.append(Vector2(uv.x * R, y_top - uv.y * H))
-	var front_contour := catmull_rom_closed(front_ctrl_pts, 5)
+	var shape_weights := FaceShapes.weights(params, archetype)
+	var face_shape := FaceShapes.dominant_shape(params, archetype)
+	var half_profile := FaceShapes.build_front_profile(params, archetype)
 
-	# 侧面轮廓（统一面向 +x；left 方向最终镜像）：u 同样以 R 为单位
+	# 兼容字段 front_control：仍输出 16 个 [u,v] 语义控制点（给旧测试/检查器读），数值来自混合轮廓
+	var compat_vs := [0.0, 0.075, 0.19, 0.40, 0.54, 0.70, 0.84, 0.955, 1.0]
+	var controls_u_v: Array = []
+	for ci in range(compat_vs.size()):
+		var vv: float = float(compat_vs[ci])
+		var uu: float = FaceShapes.half_width_at_v(params, archetype, vv)
+		controls_u_v.append(Vector2(uu * r_asym, vv))
+	for ci2 in range(compat_vs.size() - 2, 0, -1):
+		var vv2: float = float(compat_vs[ci2])
+		var uu2: float = -FaceShapes.half_width_at_v(params, archetype, vv2) * l_asym
+		controls_u_v.append(Vector2(uu2, vv2))
+
+	# 真正用于绘制的轮廓：15 个曲线采样点镜像成 28 点闭合控制点，再 Catmull-Rom 平滑
+	var front_ctrl_pts: Array = []
+	front_ctrl_pts.append(Vector2(0.0, y_top))
+	for pi in range(1, half_profile.size() - 1):
+		var uv0: Array = half_profile[pi]
+		front_ctrl_pts.append(Vector2(float(uv0[1]) * R * r_asym, y_top - float(uv0[0]) * H))
+	front_ctrl_pts.append(Vector2(0.0, y_top - H))
+	for pi2 in range(half_profile.size() - 2, 0, -1):
+		var uv1: Array = half_profile[pi2]
+		front_ctrl_pts.append(Vector2(-float(uv1[1]) * R * l_asym, y_top - float(uv1[0]) * H))
+	var front_contour := catmull_rom_closed(front_ctrl_pts, 4)
+
+	# 侧面轮廓（统一面向 +x；left 方向最终镜像）：脸型深度 + 鼻型/下颌/额宽分别控制
 	var nose_w := pget(params, "nose_width", 1.0)
 	var nose_l := pget(params, "nose_length", 1.0)
-	var nose_tip_u := 0.82 + 0.25 * nose_w
-	var nose_tip_v := 0.60 + 0.025 * nose_l
-	var chin_l := float(info.get("chin_len", 0.0))
+	var nose_style_s := _get_part_style(info, "nose", "line")
+	var depth_f := FaceShapes.half_width_at_v(params, archetype, 0.14) / maxf(0.1, FaceShapes.half_width_at_v(params, archetype, 0.42))
+	var depth_j := FaceShapes.half_width_at_v(params, archetype, 0.84) / maxf(0.1, FaceShapes.half_width_at_v(params, archetype, 0.42))
+	var nose_tip_u := 0.84 + 0.14 * (nose_w - 1.0) + 0.07 * (nose_l - 1.0)
+	var nose_bridge_u := 0.86 + 0.02 * (nose_w - 1.0)
+	var nose_tip_v := 0.595 + 0.03 * (nose_l - 1.0)
+	var under_nose_u := 0.86
+	if nose_style_s == "dot":
+		# 点鼻（小翘鼻）：鼻梁更平、鼻尖更短更圆
+		nose_tip_u = 0.91 + 0.12 * (nose_w - 1.0)
+		nose_bridge_u = 0.855
+		nose_tip_v = 0.585 + 0.02 * (nose_l - 1.0)
+		under_nose_u = 0.875
+	elif nose_style_s == "line":
+		# 线鼻：鼻梁挺拔，鼻尖略长
+		nose_bridge_u = 0.885
+		nose_tip_u = 0.90 + 0.16 * (nose_w - 1.0) + 0.08 * (nose_l - 1.0)
+		under_nose_u = 0.875
+	var brow_wide := face_shape in ["square", "heart", "round"]
+	var brow_front_u := lerpf(0.86, 0.86 * maxf(0.82, minf(1.18, fw)), 0.50 if brow_wide else 0.15)
+	var cheek_front_u := lerpf(0.92, 0.92 * maxf(0.82, minf(1.16, cw)), 0.55)
+	var chin_front_u := 0.62 + 0.18 * depth_j + 0.12 * (chw - 1.0)
+	var jaw_back_u := 0.34 * jw * (0.9 + 0.1 * depth_j)
 	var side_u_v: Array = [
 		Vector2(0.0, 0.0),
-		Vector2(0.62 * fw, 0.07),
-		Vector2(0.84 * fw, 0.18),
-		Vector2(0.87, 0.34),
-		Vector2(0.84, 0.44),
+		Vector2(0.60 * fw + 0.04 * depth_f, 0.07),
+		Vector2(brow_front_u, 0.18),
+		Vector2(maxf(0.80, brow_front_u + 0.01), 0.30),
+		Vector2(cheek_front_u * 0.95 + 0.03, 0.42),
+		Vector2(nose_bridge_u, 0.50),
 		Vector2(nose_tip_u, nose_tip_v),
-		Vector2(0.88, nose_tip_v + 0.035),
+		Vector2(under_nose_u, nose_tip_v + 0.035),
 		Vector2(0.84 + 0.02 * pget(params, "mouth_width", 1.0), 0.74),
-		Vector2(0.80, 0.79),
-		Vector2(0.74 * lerpf(0.94, 1.06, chw - 0.8), 0.89),
-		Vector2(0.50 * chw, 1.0),
-		Vector2(0.08, 0.95),
-		Vector2(-0.34 * jw, 0.82),
-		Vector2(-0.82 * cw, 0.64),
+		Vector2(0.80 + 0.02 * (pget(params, "lip_thick", 1.0) - 1.0), 0.79),
+		Vector2(maxf(0.5, chin_front_u), 0.885),
+		Vector2(maxf(0.36, 0.52 * chw + 0.05 * depth_j), 1.0),
+		Vector2(0.06, 0.945),
+		Vector2(-jaw_back_u, 0.82),
+		Vector2(-0.82 * cw * (0.92 + 0.08 * depth_j), 0.64),
 		Vector2(-0.98 * cw, 0.42),
 		Vector2(-0.84 * fw, 0.20),
 		Vector2(-0.52 * fw, 0.06),
@@ -118,6 +148,20 @@ static func compute(params: Dictionary, info: Dictionary, slots: Dictionary = {}
 		eye_w_scale = float(attrs.get("w_scale", 1.0))
 		eye_h_scale = float(attrs.get("h_scale", 1.0))
 		eye_outer_drop = float(attrs.get("outer_drop", 0.0))
+	# R2：眼型样式再拉开一档，避免四种眼型只差一点高宽
+	match eye_style:
+		"round":
+			eye_w_scale *= 1.02
+			eye_h_scale *= 1.10
+		"narrow":
+			eye_w_scale *= 1.02
+			eye_h_scale *= 0.85
+		"droopy":
+			eye_w_scale *= 1.00
+			eye_h_scale *= 1.00
+			eye_outer_drop = maxf(eye_outer_drop, 0.38)
+		_:
+			pass
 	var eye_w := 7.5 * eye_size * eye_w_scale * kw
 	var eye_h := maxf(0.9, 0.62 * eye_w * eye_h_scale * clampf(eye_open, 0.15, 1.1))
 	if eye_open < 0.25:
@@ -261,13 +305,19 @@ static func compute(params: Dictionary, info: Dictionary, slots: Dictionary = {}
 	return {
 		"params": params,
 		"H": H, "R": R, "W": W, "kw": kw, "y_top": y_top,
+		"face_shape": face_shape, "face_shape_label": FaceShapes.shape_label(face_shape),
+		"face_shape_weights": shape_weights,
 		"front_control": controls_u_v, "front_ctrl_pts": front_ctrl_pts, "front_contour": front_contour,
 		"side_control": side_u_v, "side_ctrl_pts": side_ctrl_pts, "side_contour": side_contour,
 		"eyes": eyes, "brows": brows, "nose": nose, "mouth": mouth, "ears": ears,
 		"hair": hair_anchors, "hat": hat_anchors,
 		"y_eye": eye_y, "eye_w": eye_w, "eye_h": eye_h, "eye_spacing_px": eye_spacing * R,
 		"v_mouth": v_mouth, "mouth_y": mouth_y, "nose_tip_y": nose_tip_y,
-		"eye_style": eye_style, "mouth_style": mouth_style,
+		"eye_style": eye_style, "nose_style": nose_style_s, "mouth_style": mouth_style,
+		"blush_L": Vector2(-0.56 * R, eye_y - 0.135 * H),
+		"blush_R": Vector2(0.56 * R, eye_y - 0.135 * H),
+		# 脸部保护区（局部坐标 x/y 半宽半高；遮挡断言/测试用，不以硬矩形裁画面）
+		"face_guard_rect": Rect2(-0.70 * R, y_top - 0.86 * H, 1.40 * R, 0.68 * H),
 	}
 
 
@@ -309,24 +359,10 @@ static func _eye_corners(center: Vector2, w: float, h: float, tilt: float) -> Ar
 
 
 static func face_half_at_v(params: Dictionary, info: Dictionary, v: float) -> float:
-	## 按 F7 关键控制点折线求 v 处脸半宽（不采样曲线，给交叉校验 C3/C5/C12 用）
+	## R2：按 6 套脸型母版混合后的半宽曲线求 v 处脸半宽（给交叉校验 C3/C5/C12 与遮挡检查用）
 	var R: float = float(info["R_head"])
-	var fw := pget(params, "forehead_width", 1.0)
-	var cw := pget(params, "cheek_width", 1.0)
-	var jw := pget(params, "jaw_width", 1.0)
-	var chw := pget(params, "chin_width", 1.0)
-	var keys: Array = [
-		[0.0, 0.0], [0.075, 0.55 * fw], [0.19, 0.88 * fw], [0.40, 0.98 * cw],
-		[0.54, 0.95 * cw], [0.70, 0.82 * jw], [0.84, 0.58 * jw], [0.955, 0.30 * chw], [1.0, 0.0],
-	]
-	v = clampf(v, 0.0, 1.0)
-	for i in range(keys.size() - 1):
-		var a: Array = keys[i]
-		var b: Array = keys[i + 1]
-		if v >= float(a[0]) and v <= float(b[0]):
-			var t: float = (v - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0]))
-			return lerpf(float(a[1]), float(b[1]), t) * R
-	return 0.0
+	var arch := String(info.get("archetype", ""))
+	return FaceShapes.half_width_at_v(params, arch, clampf(v, 0.0, 1.0)) * R
 
 
 static func head_half_width_at_y(info: Dictionary, y: float) -> float:

@@ -22,13 +22,13 @@ const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 const PLUGIN_TITLE := "CharacterStudio · 国风 2.5D 工坊"
 var PLUGIN_VERSION: String = CsPaths.plugin_version()  # 单一版本源：运行时读 plugin.cfg
 const TAB_NAMES: Array[String] = ["角色工坊", "舞台工坊", "资源包·提示词", "建模·烘焙", "随机人物工坊"]
-const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）", "随机人物 · 参数底模（R1）"]
+const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）", "随机人物 · 参数底模与动作（R2）"]
 const TAB_DESCRIPTIONS: Array[String] = [
 	"看已经做好的人物成品：转一转 3D 预览，播一下动作；想做新角色或行走图，左边去「建模·烘焙」。",
 	"用现成的云溪主街场景出图：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG。",
 	"管理素材槽、资源包和提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图；可选 AI 生成并回填结果）。",
 	"三个子页：① 3D 建模（选模板出模型和预览图）；② 3D→2D 烘焙（选角色，一键生成行走图，可播放预览）；③ 矢量设定（可选：画三视图 SVG → 导出 3D 输入图 → 导入 GLB 或本地模拟图生 3D）。不画矢量稿也能直接用 ①②。",
-	"随机人物工坊（独立第五入口）：① 左边选 8 母版或点【随机一个人】；② 中间看静态四向预览（可开安全框/骨架点/脚底锚点/包围盒）；③ 右边调 12 个常用参数、解除默认区间、换部件槽；④ 点【导出静态预览】。R1 只出静态四向与参数 JSON，不含动画帧和影子图。",
+	"随机人物工坊（独立第五入口）：① 左边选 8 母版或点【随机一个人】；② 中间看静态四向预览（可开安全框/骨架点/脚底锚点/包围盒），或在【动作】下拉选 7 套动作（普通行走/受伤跛行/捂伤站立/背负重物/拄拐扶墙/抬手持物/自然站立）后播放、暂停、逐帧、点中央切下一帧；③ 右边调 12 个常用参数、解除默认区间、换部件槽；④ 点【导出静态预览】或【导出动作帧】（4 向 × 6 帧 @8fps + 精灵表 + .tres + .tscn + frames_meta.json）；R1 旧存档只读兼容，可一键迁移为 R2。不含影子图。",
 ]
 const ROLE_CHOICES: Array = [["ahe", "阿禾"], ["res_gu", "顾婶"]]
 
@@ -414,7 +414,7 @@ func _build_guide_overlay() -> void:
 	box.add_child(UiKit.make_label("•  舞台工坊：用现成的「云溪主街」场景，选个气氛，导出 1920×1080 截图。", 13, UiKit.C_TEXT, true))
 	box.add_child(UiKit.make_label("•  资源包·提示词：存素材、存提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图，可选 AI 生成）。", 13, UiKit.C_TEXT, true))
 	box.add_child(UiKit.make_label("•  建模·烘焙：三个子页——① 3D 建模；② 3D→2D 烘焙（行走图）；③ 矢量设定（可选：三视图 SVG → 3D 输入图 → GLB / 本地模拟图生 3D）。不做矢量稿也能直接用 ①②。", 13, UiKit.C_TEXT, true))
-	box.add_child(UiKit.make_label("•  随机人物工坊（独立第五入口）：选 8 母版或点【随机一个人】→ 中间看静态四向 → 右边调参数、解除默认区间、换部件槽 → 点【导出静态预览】。R1 只出静态四向和参数 JSON，不含动画帧/影子图。", 13, UiKit.C_TEXT, true))
+	box.add_child(UiKit.make_label("•  随机人物工坊（独立第五入口）：选 8 母版或点【随机一个人】→ 中间看静态四向，或【动作】下拉选 7 套动作后播放/逐帧 → 右边调参数、解除默认区间、换部件槽 → 点【导出静态预览】或【导出动作帧】。不含影子图。", 13, UiKit.C_TEXT, true))
 
 	box.add_child(UiKit.make_sep())
 	box.add_child(UiKit.make_section("第一次用，从这两条开始"))
@@ -524,7 +524,7 @@ func is_guide_open() -> bool:
 
 
 func get_guide_text() -> String:
-	return "五个工坊：角色工坊看成品；舞台工坊选气氛导出 PNG；资源包·提示词存素材和提示词卡；建模·烘焙有三个子页：① 3D 建模 ② 3D→2D 烘焙（行走图） ③ 矢量设定（可选）：三视图 SVG → 3D 输入图 → GLB 模型；不做也能直接用 ①②。随机人物工坊：选母版或【随机一个人】→ 调参数/换部件 → 导出静态四向预览（R1 不含动画帧/影子）。找不到高级参数点右上角【完整检查器】。"
+	return "五个工坊：角色工坊看成品；舞台工坊选气氛导出 PNG；资源包·提示词存素材和提示词卡；建模·烘焙有三个子页：① 3D 建模 ② 3D→2D 烘焙（行走图） ③ 矢量设定（可选）：三视图 SVG → 3D 输入图 → GLB 模型；不做也能直接用 ①②。随机人物工坊：选母版或【随机一个人】→ 调参数/换部件 → 导出静态四向，或在【动作】选 7 套动作后播放/逐帧并【导出动作帧】（4 向 × 6 帧；R2 不含影子图）。找不到高级参数点右上角【完整检查器】。"
 
 
 func _ensure_tech_dialog() -> void:
@@ -542,7 +542,7 @@ func _on_tech_details_pressed() -> void:
 	_ensure_tech_dialog()
 	var cur_tab := TAB_NAMES[clampi(_active_tab, 0, TAB_NAMES.size() - 1)]
 	var lines: Array[String] = [
-		"CharacterStudio v%s（v2.7.0：独立第五入口「随机人物工坊」R1——67 参数化 2D 矢量平涂底模、8 母版、171 登记部件含腿部 10 个独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过、四向静态预览与 PNG/JSON 导出；不含动画帧与影子图）" % PLUGIN_VERSION,
+		"CharacterStudio v%s（v2.8.0：独立第五入口「随机人物工坊」R2——67 参数化 2D 矢量平涂底模、8 母版、171 登记部件含腿部 10 个独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过；6 套脸型母版与多母版混合的新人体公式（曲线脸型/五官/手型/腿型/身形）、60 关键点骨架与 7 套动作模板（4 向 × 6 帧 @8fps）、动作下拉播放/逐帧/点中央切帧、四向静态与动作帧导出（单帧 PNG + 精灵表 + SpriteFrames .tres + 预览 .tscn + frames_meta.json）、R1 旧档只读兼容与一键迁移；不含影子图）" % PLUGIN_VERSION,
 		"当前工坊：%s" % cur_tab,
 		"完整检查器：%s" % ("展开" if _full_inspector else "收起"),
 		"窗口：%dx%d" % [int(size.x), int(size.y)],

@@ -1,7 +1,8 @@
 extends RefCounted
-## 随机人物工坊 R1 · 二维矢量平涂人物渲染器
-## 静态四向（down / up / left / right）——纯公式 + 内置矢量部件模板，所有颜色/位置可由 spec 复现。
-## 坐标：1× 单格 192×288，锚点 (96,270)，局部 x 右、y 上。scale=2 时在 2× 画布绘制后盒式降采样抗锯齿。
+## 随机人物工坊 R2 · 二维矢量平涂人物渲染器（静态四向 + 7 套动作 × 6 帧）
+## 纯公式 + 内置矢量部件模板，所有颜色/位置可由 spec + pose 复现。
+## 坐标：1× 单格 192×288，锚点 (96,270)，局部 x 右、y 上；scale 为输出倍率，supersample 为内部超采样。
+## R2 新增：变换栈（整身落地/上身俯仰/头部转动）、姿态跟骨、曲线腿/手型/脸型轮廓、头部永远压在衣饰/道具之上。
 
 const BodyFormula := preload("res://addons/character_studio/paperdoll/formula/body_formula.gd")
 const FaceFormula := preload("res://addons/character_studio/paperdoll/formula/face_formula.gd")
@@ -10,6 +11,7 @@ const GarmentFormula := preload("res://addons/character_studio/paperdoll/formula
 const PaletteFormula := preload("res://addons/character_studio/paperdoll/formula/palette_formula.gd")
 const VectorCanvas := preload("res://addons/character_studio/paperdoll/render/vector_canvas.gd")
 const PartLibrary := preload("res://addons/character_studio/paperdoll/parts/part_library.gd")
+const PoseLibrary := preload("res://addons/character_studio/paperdoll/motion/pose_library.gd")
 
 const CELL_W := 192
 const CELL_H := 288
@@ -32,7 +34,15 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 	var slots: Dictionary = slots_raw.duplicate(true) if slots_raw is Dictionary else {}
 	var arch := String(spec.get("archetype", ""))
 	slots = PartLibrary.expand_slots(slots, arch)
-	var info := BodyFormula.compute(params)
+	# 动作姿态：options.pose 可直接给姿态字典；否则按 options.action / options.frame 从动作库取
+	var pose: Dictionary = {}
+	var pose_raw_opt: Variant = options.get("pose", null)
+	if pose_raw_opt is Dictionary:
+		pose = (pose_raw_opt as Dictionary).duplicate(true)
+	elif options.has("action"):
+		pose = PoseLibrary.pose(String(options.get("action", "stand")), int(options.get("frame", 0)), dir)
+	params["archetype"] = arch
+	var info := BodyFormula.compute(params, pose)
 	info["archetype"] = arch
 	info["__slots"] = slots
 	var face := FaceFormula.compute(params, info, slots)
@@ -63,6 +73,7 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 		"wrap": (colors["cloth_secondary"] as Color).lerp(colors["accent"], 0.25),
 		"head_shift": float(info.get("head_forward", 0.0)) + float(info.get("side_lean", 0.0)) * 0.35,
 		"edge": EDGE_W,
+		"xf": [], "pose": pose,
 	}
 	if base == "down":
 		_draw_scene_down(ctx)
@@ -92,12 +103,71 @@ static func _px_poly(pts: Variant, s: float) -> PackedVector2Array:
 	return out
 
 
+static func _push_xf(ctx: Dictionary, pivot: Vector2, angle_rad: float, offset: Vector2 = Vector2.ZERO) -> void:
+	if absf(angle_rad) < 0.00001 and offset.length() < 0.0001:
+		# 仍然入栈占位，保证 pop 次数对称
+		(ctx["xf"] as Array).append([pivot, 0.0, Vector2.ZERO])
+		return
+	(ctx["xf"] as Array).append([pivot, angle_rad, offset])
+
+
+static func _pop_xf(ctx: Dictionary) -> void:
+	var st: Array = ctx["xf"]
+	if not st.is_empty():
+		st.pop_back()
+
+
+static func _push_root(ctx: Dictionary) -> void:
+	var pose: Dictionary = ctx.get("pose", {})
+	var p: Dictionary = ctx["p"]
+	var dy: float = BodyFormula.ground_dy_for(p, String(ctx["formula_view"]))
+	_push_xf(ctx, Vector2.ZERO, 0.0, Vector2(float(pose.get("root_x", 0.0)), dy))
+
+
+static func _push_upper(ctx: Dictionary) -> void:
+	## 上身（手臂/衣身/头/道具）绕骨盆俯仰 + 轻微上下起伏；双腿不跟着转
+	var pose: Dictionary = ctx.get("pose", {})
+	var p: Dictionary = ctx["p"]
+	var pivot := Vector2(0.0, float(p["y_hip"]))
+	var ang := deg_to_rad(float(pose.get("torso_rot_deg", 0.0)))
+	var off := Vector2(0.0, float(pose.get("upper_bob", 0.0)))
+	_push_xf(ctx, pivot, ang, off)
+
+
+static func _push_head(ctx: Dictionary) -> void:
+	var pose: Dictionary = ctx.get("pose", {})
+	var p: Dictionary = ctx["p"]
+	var pivot := Vector2(0.0, float(p["y_shoulder_base"]))
+	var ang := deg_to_rad(float(pose.get("head_rot_deg", 0.0)))
+	_push_xf(ctx, pivot, ang, Vector2.ZERO)
+
+
+static func _xf_point(ctx: Dictionary, v: Vector2) -> Vector2:
+	var stack: Array = ctx.get("xf", [])
+	var p := v
+	for i in range(stack.size() - 1, -1, -1):
+		var xf: Array = stack[i]
+		var pivot: Vector2 = xf[0]
+		var ang: float = float(xf[1])
+		var off: Vector2 = xf[2]
+		if absf(ang) > 0.000001:
+			p = pivot + (p - pivot).rotated(ang)
+		else:
+			# 与本地点重合时也要正确：pivot + (p-pivot) = p
+			p = pivot + (p - pivot)
+		p += off
+	return p
+
+
 static func _fill(ctx: Dictionary, pts: Variant, color: Color) -> void:
 	if color.a <= 0.002:
 		return
 	var s: float = ctx["s"]
 	var c = ctx["c"]
-	var pa := _px_poly(pts, s)
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_xf_point(ctx, p as Vector2))
+	var pa := _px_poly(out, s)
 	if pa.size() >= 3:
 		c.fill_polygon(pa, color)
 
@@ -107,7 +177,10 @@ static func _stroke(ctx: Dictionary, pts: Variant, color: Color, width_px: float
 		width_px = float(ctx["edge"])
 	var s: float = ctx["s"]
 	var c = ctx["c"]
-	var pa := _px_poly(pts, s)
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_xf_point(ctx, p as Vector2))
+	var pa := _px_poly(out, s)
 	if pa.size() >= 2:
 		c.stroke_polyline(pa, width_px * s, color, closed, round_caps)
 
@@ -117,20 +190,25 @@ static func _line(ctx: Dictionary, a: Vector2, b: Vector2, color: Color, width_p
 		width_px = float(ctx["edge"])
 	var s: float = ctx["s"]
 	var c = ctx["c"]
-	c.stroke_line(_to_px(a, s), _to_px(b, s), width_px * s, color, round_caps)
+	c.stroke_line(_to_px(_xf_point(ctx, a), s), _to_px(_xf_point(ctx, b), s), width_px * s, color, round_caps)
 
 
 static func _disc(ctx: Dictionary, center: Vector2, r: float, color: Color) -> void:
 	var s: float = ctx["s"]
 	var c = ctx["c"]
-	var p := _to_px(center, s)
+	var p := _to_px(_xf_point(ctx, center), s)
 	c.fill_circle(p.x, p.y, r * s, r * s, color)
 
 
 static func _disc_r(ctx: Dictionary, center: Vector2, rx: float, ry: float, color: Color) -> void:
 	var s: float = ctx["s"]
 	var c = ctx["c"]
-	var p := _to_px(center, s)
+	var p := _to_px(_xf_point(ctx, center), s)
+	# 简化为旋正后的外接椭圆：把局部 rx/ry 按当前变换角旋转
+	var ang := 0.0
+	var stack: Array = ctx.get("xf", [])
+	for xf in stack:
+		ang += float(xf[1])
 	c.fill_circle(p.x, p.y, rx * s, ry * s, color)
 
 
@@ -188,11 +266,16 @@ static func _belly(info: Dictionary, y: float) -> float:
 # ============================================================================
 
 static func _draw_scene_down(ctx: Dictionary) -> void:
+	# R2 遮挡规则：背挂/背发 → 双腿 → 上身衣饰/手臂 → 道具 → 头部/前发/帽饰。
+	# 任何衣服、背带、手持物都不得画在脸之后，正面不再出现“衣服/带子穿透脸像眉毛”。
+	_push_root(ctx)
+	_push_upper(ctx)
 	_draw_back_item_back(ctx)
 	_draw_hair_back_down(ctx)
+	_pop_xf(ctx)
 	_draw_legs(ctx)
+	_push_upper(ctx)
 	_draw_skirt_panel(ctx)
-	# 双臂先画，躯干衣身盖住肩缝
 	_draw_arm(ctx, -1, false)
 	_draw_arm(ctx, 1, false)
 	_draw_torso_garment(ctx, 0)
@@ -204,12 +287,19 @@ static func _draw_scene_down(ctx: Dictionary) -> void:
 	_draw_belt(ctx)
 	_draw_decals(ctx)
 	_draw_back_item_straps(ctx)
-	_draw_head_down(ctx)
 	_draw_props(ctx)
+	_draw_pose_prop(ctx)
+	_push_head(ctx)
+	_draw_head_down(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
 
 
 static func _draw_scene_up(ctx: Dictionary) -> void:
+	_push_root(ctx)
 	_draw_legs(ctx)
+	_push_upper(ctx)
 	_draw_skirt_panel(ctx)
 	_draw_arm(ctx, -1, false)
 	_draw_arm(ctx, 1, false)
@@ -223,14 +313,23 @@ static func _draw_scene_up(ctx: Dictionary) -> void:
 	_draw_back_item_up(ctx)
 	# 长发/书生巾飘带在背面覆盖背挂
 	_draw_hair_back_up(ctx)
-	_draw_head_up(ctx)
 	_draw_props(ctx)
+	_draw_pose_prop(ctx)
+	_push_head(ctx)
+	_draw_head_up(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
 
 
 static func _draw_scene_side(ctx: Dictionary) -> void:
+	_push_root(ctx)
+	_push_upper(ctx)
 	_draw_back_item_side(ctx)
 	_draw_arm(ctx, -1, true)   # 远侧手臂在躯干后
+	_pop_xf(ctx)
 	_draw_legs(ctx)
+	_push_upper(ctx)
 	_draw_skirt_panel(ctx)
 	_draw_torso_garment(ctx, 0)
 	_draw_neck(ctx)
@@ -243,8 +342,13 @@ static func _draw_scene_side(ctx: Dictionary) -> void:
 	if _slot_style(ctx, "outerwear") == "cape":
 		_draw_cape(ctx)
 	_draw_hair_long_side(ctx)
-	_draw_head_side(ctx)
 	_draw_props(ctx)
+	_draw_pose_prop(ctx)
+	_push_head(ctx)
+	_draw_head_side(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
+	_pop_xf(ctx)
 
 
 # ============================================================================
@@ -304,7 +408,7 @@ static func _draw_pants_leg(ctx: Dictionary, leg: Dictionary, tag: String, base:
 	var knee: Vector2 = leg["knee"]
 	var ankle: Vector2 = leg["ankle"]
 	var bottom_y: float = GarmentFormula.pants_bottom_y(p, params)
-	# 裤腿贴合左右各自的腿槽粗细：thigh_/shin_/ankle_ + 侧别（左腿变粗裤子跟着宽，右腿不受影响）
+	# 裤腿贴合左右各自的腿槽粗细（沿用 R1 槽位规则）
 	var slots_raw: Variant = ctx.get("slots", {})
 	var slots: Dictionary = slots_raw if slots_raw is Dictionary else {}
 	var ws_thigh := float(PartLibrary.slot_part_attr(slots, "thigh_" + tag, "width_scale", 1.0))
@@ -313,38 +417,68 @@ static func _draw_pants_leg(ctx: Dictionary, leg: Dictionary, tag: String, base:
 	var r_hip: float = GarmentFormula.trouser_radius_at(p, params, float(p["y_hip"]), ws_thigh)
 	var r_knee: float = GarmentFormula.trouser_radius_at(p, params, float(p["y_knee"]), lerpf(ws_shin, ws_thigh, 0.5))
 	var r_ank: float = GarmentFormula.trouser_radius_at(p, params, float(p["y_ankle"]), ws_ankle)
-	# 大腿段
-	_fill(ctx, LegFormula.limb_polygon(hip, knee, r_hip, r_knee), pant_col)
-	_stroke(ctx, LegFormula.limb_polygon(hip, knee, r_hip, r_knee), outline, edge, true)
+	# R2：裤脚位置按“整条腿的比例”折算到当前姿态的骨骼链上（迈步/屈膝/提腿时裤脚跟着腿走）
+	var leg_span: float = maxf(1.0, float(p["y_hip"]) - float(p["y_ankle"]))
+	var base_frac: float = clampf((float(p["y_hip"]) - bottom_y) / leg_span, 0.22, 1.02)
+	var knee_frac: float = clampf((float(p["y_hip"]) - float(p["y_knee"])) / leg_span, 0.05, 0.95)
+	# 大腿裤管：按曲线轮廓采样，跟着 leg_width / 槽位 style 变化
+	var thigh_peak := 1.0 + (ws_thigh - 1.0) * 0.55 + 0.045
+	var thigh_ctrl: Array = [
+		[0.00, r_hip * 0.985],
+		[0.26, maxf(r_hip, r_knee) * thigh_peak],
+		[0.56, lerpf(r_hip, r_knee, 0.56) * 1.025],
+		[0.82, r_knee * 1.02],
+		[1.00, r_knee * 0.975],
+	]
+	var thigh_end := knee
 	var end_pt := knee
 	var end_r := r_knee
-	if bottom_y <= float(p["y_knee"]) - 0.5:
-		var frac: float = clampf((float(p["y_knee"]) - bottom_y) / maxf(1.0, float(p["y_knee"]) - float(p["y_ankle"])), 0.0, 1.0)
-		end_pt = knee.lerp(ankle, frac)
-		end_r = lerpf(r_knee, r_ank, frac)
-		var shin_poly := LegFormula.limb_polygon(knee, end_pt, r_knee, end_r)
-		_fill(ctx, shin_poly, pant_col)
-		_stroke(ctx, shin_poly, outline, edge, true)
-		# 膝部用同色圆片盖住大腿/小腿接缝
-		_fill(ctx, LegFormula.ellipse_poly(knee, r_knee * 1.01, r_knee * 1.01, 14), pant_col)
-	elif bottom_y > float(p["y_knee"]) + 0.5:
-		var frac2: float = clampf((float(p["y_hip"]) - bottom_y) / maxf(1.0, float(p["y_hip"]) - float(p["y_knee"])), 0.0, 1.0)
-		end_pt = hip.lerp(knee, frac2)
-		end_r = lerpf(r_hip, r_knee, frac2)
-		# 裤脚收口：画一个短圆头块盖住大腿末端
-		_fill(ctx, LegFormula.limb_polygon(end_pt, end_pt + Vector2(0.0, -0.6), end_r * 0.98, end_r * 0.96), pant_col)
+	var shin_ctrl: Array = []
+	if base_frac < knee_frac:
+		# 短裤/七分裤：裤脚停在大腿段
+		var t_in: float = clampf(base_frac / maxf(0.01, knee_frac), 0.08, 0.98)
+		thigh_end = hip.lerp(knee, t_in)
+		end_pt = thigh_end
+		end_r = LegFormula.sample_profile(thigh_ctrl, t_in)
+		_fill(ctx, LegFormula.profiled_limb_polygon(hip, thigh_end, thigh_ctrl, 10), pant_col)
+		_stroke(ctx, LegFormula.profiled_limb_polygon(hip, thigh_end, thigh_ctrl, 10), outline, edge, true)
 	else:
-		end_pt = knee
-		end_r = r_knee
-	# 束脚裤/短裤：裤脚束带
-	if tied or bottom_y > float(p["y_ankle"]) + 4.0:
-		var perp := Vector2(1, 0) if base != "side" else Vector2(0.75, -0.66)
-		var band_c := end_pt + Vector2(0.0, -0.2)
+		_fill(ctx, LegFormula.profiled_limb_polygon(hip, knee, thigh_ctrl, 10), pant_col)
+		_stroke(ctx, LegFormula.profiled_limb_polygon(hip, knee, thigh_ctrl, 10), outline, edge, true)
+		var shin_frac_total: float = clampf((base_frac - knee_frac) / maxf(0.01, 1.0 - knee_frac), 0.16, 1.02)
+		var t_end: float = clampf(shin_frac_total, 0.0, 1.0)
+		end_pt = knee.lerp(ankle, t_end)
+		var shin_peak: float = 1.0 + (ws_shin - 1.0) * 0.55 + 0.085
+		var r_mid: float = lerpf(r_knee, r_ank, 0.35)
+		shin_ctrl = [
+			[0.00, r_knee * 0.975],
+			[0.15, r_knee * 0.99],
+			[0.34, maxf(r_knee, r_ank) * shin_peak],
+			[0.58, lerpf(r_knee, r_ank, 0.58) * 1.04],
+			[0.82, r_ank * 1.02],
+			[1.00, r_ank * 0.965],
+		]
+		# 如果裤脚只到小腿一部分，截断控制点
+		var shin_full := LegFormula.profiled_limb_polygon(knee, end_pt, shin_ctrl, 10)
+		_fill(ctx, shin_full, pant_col)
+		_stroke(ctx, shin_full, outline, edge, true)
+		end_r = LegFormula.sample_profile(shin_ctrl, t_end)
+		# 膝部同色圆片盖住大腿/小腿接缝
+		_fill(ctx, LegFormula.ellipse_poly(knee, r_knee * 1.005, r_knee * 1.005, 14), pant_col)
+	# 束脚裤/短裤：裤脚束带（沿当前腿段方向摆正）
+	if tied or base_frac < 0.98:
+		var prev_pt := hip if base_frac < knee_frac else knee
+		var seg_dir := end_pt - prev_pt
+		if seg_dir.length() < 0.001:
+			seg_dir = Vector2(0.0, -1.0)
+		seg_dir = seg_dir.normalized()
+		var perp := Vector2(-seg_dir.y, seg_dir.x)
+		var band_c := end_pt - seg_dir * 0.3
 		var band_h := 1.75
 		var band_half := end_r + 0.8
 		var band_pts := PackedVector2Array([
-			band_c + Vector2(-band_half, -band_h), band_c + Vector2(band_half, -band_h),
-			band_c + Vector2(band_half, band_h), band_c + Vector2(-band_half, band_h),
+			band_c - perp * band_half - seg_dir * band_h, band_c + perp * band_half - seg_dir * band_h,
+			band_c + perp * band_half + seg_dir * band_h, band_c - perp * band_half + seg_dir * band_h,
 		])
 		var ccol: Color = _shade(ctx, col["accent"], far_shade * 0.7 + 0.05)
 		_fill(ctx, band_pts, ccol)
@@ -379,14 +513,19 @@ static func _draw_legwear_leg(ctx: Dictionary, leg: Dictionary, tag: String, bas
 			var cpt := knee.lerp(ankle, frac)
 			var rad := lerpf(float(leg["r_knee"]), float(leg["r_ankle"]), frac)
 			var band_h := 1.55
+			var wdir := (ankle - knee)
+			if wdir.length() < 0.001:
+				wdir = Vector2(0.0, -1.0)
+			wdir = wdir.normalized()
+			var wperp := Vector2(-wdir.y, wdir.x)
 			var pts := PackedVector2Array([
-				cpt + Vector2(-rad * 1.06, band_h), cpt + Vector2(rad * 1.06, band_h),
-				cpt + Vector2(rad * 1.06, -band_h), cpt + Vector2(-rad * 1.06, -band_h),
+				cpt - wperp * (rad * 1.06) - wdir * band_h, cpt + wperp * (rad * 1.06) - wdir * band_h,
+				cpt + wperp * (rad * 1.06) + wdir * band_h, cpt - wperp * (rad * 1.06) + wdir * band_h,
 			])
 			_fill(ctx, pts, wrap_col)
 			_stroke(ctx, pts, outline, edge * 0.75, true)
 			# 斜向缠绕线
-			_line(ctx, cpt + Vector2(-rad * 0.8, band_h * 0.3), cpt + Vector2(rad * 0.7, -band_h * 0.2), _shade(ctx, col["cloth_secondary"], 0.15), 0.9)
+			_line(ctx, cpt - wperp * (rad * 0.8) + wdir * (band_h * 0.3), cpt + wperp * (rad * 0.7) - wdir * (band_h * 0.2), _shade(ctx, col["cloth_secondary"], 0.15), 0.9)
 
 
 static func _draw_foot(ctx: Dictionary, leg: Dictionary, tag: String, base: String, far_shade: float) -> void:
@@ -404,6 +543,30 @@ static func _draw_foot(ctx: Dictionary, leg: Dictionary, tag: String, base: Stri
 	var shoe_col: Color = _shade(ctx, col["shoes"], far_shade)
 	var sole_col: Color = _shade(ctx, col["inner"], 0.32 + far_shade * 0.5)
 	var straw_col: Color = _shade(ctx, ctx["straw"], far_shade * 0.7 + 0.05)
+	# R2：侧视鞋底线/绑带线沿脚跟→脚尖方向摆正，跟着踝关节俯仰旋转（走路时不再有一根水平鞋底线留在原地）
+	var sole_a := Vector2.ZERO
+	var sole_b := Vector2.ZERO
+	var foot_fwd := Vector2(1.0, 0.0)
+	var foot_up := Vector2(0.0, -1.0)
+	if base == "side":
+		var ch: Dictionary = leg.get("chain", {})
+		var heel: Vector2 = ch.get("heel", ankle + Vector2(-float(p["L_foot"]) * 0.25, fh))
+		var toe: Vector2 = ch.get("toe", ankle + Vector2(float(p["L_foot"]) * 0.72, fh))
+		foot_fwd = toe - heel
+		if foot_fwd.length() < 0.001:
+			foot_fwd = Vector2(1.0, 0.0)
+		foot_fwd = foot_fwd.normalized()
+		foot_up = Vector2(-foot_fwd.y, foot_fwd.x)
+		if foot_up.y > 0.0:
+			foot_up = -foot_up
+		var lf2: float = float(p["L_foot"])
+		var lo_a: Vector2 = heel + foot_fwd * (lf2 * 0.08) - foot_up * (fh * 0.20)
+		var lo_b: Vector2 = toe - foot_fwd * (lf2 * 0.14) - foot_up * (fh * 0.16)
+		if (lo_b - lo_a).dot(Vector2(1.0, 0.0)) < 0.0:
+			lo_a = toe - foot_fwd * (lf2 * 0.14) - foot_up * (fh * 0.16)
+			lo_b = heel + foot_fwd * (lf2 * 0.08) - foot_up * (fh * 0.20)
+		sole_a = lo_a
+		sole_b = lo_b
 	if style == "bare" or style == "":
 		_fill(ctx, foot_poly, skin)
 		_stroke(ctx, foot_poly, outline, edge, true)
@@ -421,7 +584,7 @@ static func _draw_foot(ctx: Dictionary, leg: Dictionary, tag: String, base: Stri
 		if base == "side":
 			_line(ctx, ankle + Vector2(1.5 * kw, 1.8 * kw), ankle + Vector2(5.8 * kw, -2.2 * kw), straw_col, 2.2 * kw)
 			_line(ctx, ankle + Vector2(4.6 * kw, 1.6 * kw), ankle + Vector2(1.8 * kw, -2.4 * kw), straw_col, 2.0 * kw)
-			_line(ctx, Vector2(ankle.x - 2.5 * kw, 1.1 * kw), Vector2(ankle.x + float(p["L_foot"]) * 0.75, 1.1 * kw), sole_col, 1.5 * kw)
+			_line(ctx, sole_a, sole_b, sole_col, 1.5 * kw)
 		else:
 			var fc2: Vector2 = leg["foot_center"]
 			_line(ctx, fc2 + Vector2(-2.8 * ckw, 1.5 * kw), fc2 + Vector2(2.8 * ckw, 1.5 * kw), straw_col, 2.1 * kw)
@@ -437,7 +600,7 @@ static func _draw_foot(ctx: Dictionary, leg: Dictionary, tag: String, base: Stri
 		# 靴口与鞋底
 		_line(ctx, shaft_top + Vector2(-(float(leg["r_ankle"]) * 1.22 + 1.0), 0.0), shaft_top + Vector2(float(leg["r_ankle"]) * 1.22 + 1.0, 0.0), _shade(ctx, col["accent"], far_shade), 1.6 * kw)
 		if base == "side":
-			_line(ctx, Vector2(ankle.x - float(p["L_foot"]) * 0.26, 1.0 * kw), Vector2(ankle.x + float(p["L_foot"]) * 0.72, 1.0 * kw), sole_col, 1.4 * kw)
+			_line(ctx, sole_a, sole_b, sole_col, 1.4 * kw)
 		else:
 			var fc3: Vector2 = leg["foot_center"]
 			_line(ctx, fc3 + Vector2(-float(p["W_foot"]) * 0.48, -fh * 0.32), fc3 + Vector2(float(p["W_foot"]) * 0.48, -fh * 0.32), sole_col, 1.3 * kw)
@@ -446,10 +609,8 @@ static func _draw_foot(ctx: Dictionary, leg: Dictionary, tag: String, base: Stri
 		_fill(ctx, foot_poly, shoe_col)
 		_stroke(ctx, foot_poly, outline, edge, true)
 		if base == "side":
-			var ax: float = ankle.x
-			var lf: float = float(p["L_foot"])
-			_line(ctx, Vector2(ax - lf * 0.25, 1.0 * kw), Vector2(ax + lf * 0.72, 1.0 * kw), sole_col, 1.4 * kw)
-			_line(ctx, ankle + Vector2(2.0 * kw, 2.6 * kw), ankle + Vector2(5.4 * kw, 0.4 * kw), _shade(ctx, col["cloth_secondary"], 0.25), 0.95)
+			_line(ctx, sole_a, sole_b, sole_col, 1.4 * kw)
+			_line(ctx, ankle + foot_fwd * (1.8 * kw) + foot_up * (1.6 * kw), ankle + foot_fwd * (5.2 * kw) + foot_up * (0.6 * kw), _shade(ctx, col["cloth_secondary"], 0.25), 0.95)
 		else:
 			var fc4: Vector2 = leg["foot_center"]
 			var wf: float = float(p["W_foot"])
@@ -579,18 +740,7 @@ static func _draw_arm(ctx: Dictionary, side: int, is_far: bool) -> void:
 	_stroke(ctx, LegFormula.limb_polygon(shoulder, elbow, r_up, r_el), outline, edge * 0.9, true)
 	_fill(ctx, LegFormula.limb_polygon(elbow, wrist, r_el, r_wr), skin)
 	_stroke(ctx, LegFormula.limb_polygon(elbow, wrist, r_el, r_wr), outline, edge * 0.9, true)
-	var hand_angle := fore_dir.angle()
-	var hand_rx: float = float(chain["L_hand"]) * 0.46 * hand_scale
-	var hand_ry: float = r_wr * 1.25 * hand_scale
-	var hand_poly := _ellipse_pts(hand_center, hand_rx, hand_ry, hand_angle, 14)
-	_fill(ctx, hand_poly, skin)
-	_stroke(ctx, hand_poly, outline, edge * 0.9, true)
-	# 拇指小圆
-	var thumb_side := 1.0 if side > 0 else -1.0
-	if String(ctx["base"]) == "side":
-		thumb_side = 1.0
-	var thumb_c := hand_center + fore_dir.rotated(deg_to_rad(70.0 * thumb_side)) * (hand_rx * 0.72)
-	_disc_r(ctx, thumb_c, hand_ry * 0.42, hand_ry * 0.42, skin)
+	# 手部改到袖子画完之后再画（由 _draw_hand_shape 按手型姿态绘制掌/指/拇指）
 	# 2) 袖子几何（沿手臂链放样）
 	var sm := GarmentFormula.sleeve_metrics(p, params)
 	var cov_upper: float = float(sm["cover_upper"])
@@ -631,9 +781,105 @@ static func _draw_arm(ctx: Dictionary, side: int, is_far: bool) -> void:
 			var c2 := cuff_center - perp_f * (rf_end * 1.0)
 			_line(ctx, c1, c2, _shade(ctx, col["cloth_secondary"], far_amt + 0.08), 2.0, false)
 			_line(ctx, c1 + fore_dir * 1.5, c2 + fore_dir * 1.5, outline, edge * 0.85, false)
-	# 3) 重新盖一下手指，让手从袖口伸出来更干净
-	_fill(ctx, _ellipse_pts(hand_center + fore_dir * 1.0, hand_rx * 0.92, hand_ry * 0.92, hand_angle, 12), skin)
-	_stroke(ctx, _ellipse_pts(hand_center + fore_dir * 1.0, hand_rx * 0.92, hand_ry * 0.92, hand_angle, 12), outline, edge * 0.85, true)
+	# 3) 手从袖口伸出：按手型/姿态绘制手掌、手指与拇指
+	var pose_raw: Variant = p.get("pose", {})
+	var pose_hs := ""
+	if pose_raw is Dictionary:
+		pose_hs = String((pose_raw as Dictionary).get("hand_" + tag, ""))
+	var hand_style := pose_hs if pose_hs != "" else _slot_style(ctx, "hand_" + tag, "relaxed")
+	_draw_hand_shape(ctx, side, chain, skin, hand_scale, hand_style, far_amt)
+
+
+static func _draw_hand_shape(ctx: Dictionary, side: int, chain: Dictionary, skin: Color, hand_scale: float, style: String, far_amt: float) -> void:
+	## R2 手型：relaxed/small/broad + open(张开挥手)/grip(握杖握物)/fist(握拳)/hold(按腹护伤)
+	var col: Dictionary = ctx["col"]
+	var outline: Color = ctx["outline"]
+	var edge := float(ctx["edge"])
+	var fore_dir: Vector2 = chain["fore_dir"]
+	if fore_dir.length() < 0.001:
+		fore_dir = Vector2(0.0, -1.0)
+	fore_dir = fore_dir.normalized()
+	var hand_c: Vector2 = chain["hand_center"]
+	var L: float = float(chain["L_hand"]) * hand_scale
+	var W: float = float(chain["R_wrist"]) * 1.12 * hand_scale
+	var finger_col: Color = skin
+	var line_col: Color = _shade(ctx, col["skin_shadow"], 0.25 + far_amt * 0.3)
+	# 拇指朝向：侧视朝上（+y 局部），正背视朝身体中线
+	var s := -1.0 if side < 0 else 1.0
+	var inward: Vector2
+	if bool(chain.get("is_side", false)):
+		inward = Vector2(0.0, 1.0)
+	else:
+		inward = Vector2(-s, 0.0)
+	inward = inward - fore_dir * inward.dot(fore_dir)
+	if inward.length() < 0.01:
+		inward = fore_dir.rotated(PI * 0.5)
+	inward = inward.normalized()
+	var style_n := style
+	if style_n == "":
+		style_n = "relaxed"
+	var broad := 1.12 if style_n == "broad" else (0.88 if style_n == "small" else 1.0)
+	var palm_rx: float = L * (0.48 if style_n in ["open", "fist", "grip", "hold"] else 0.44)
+	var palm_ry: float = W * (1.02 if style_n in ["fist", "grip", "hold"] else 0.92) * broad
+	var palm_c := hand_c + fore_dir * (L * (0.02 if style_n in ["open", "fist", "grip", "hold"] else 0.0))
+	var palm_poly := _ellipse_pts(palm_c, palm_rx, palm_ry, fore_dir.angle(), 14)
+	_fill(ctx, palm_poly, finger_col)
+	_stroke(ctx, palm_poly, outline, edge * 0.88, true)
+	var palm_end := palm_c + fore_dir * (palm_rx * 0.78)
+	if style_n == "open":
+		# 张开：四指扇形分开 + 外展拇指（挥手/持物）
+		var spreads := [-0.48, -0.16, 0.16, 0.48]
+		var lens := [0.44, 0.56, 0.54, 0.42]
+		for i in range(4):
+			var base := palm_end + inward * (palm_ry * float(spreads[i]) * 0.80)
+			var fdir := (fore_dir + inward * (float(spreads[i]) * 0.65)).normalized()
+			var tip := base + fdir * (L * float(lens[i]))
+			var fr: float = maxf(0.62, W * 0.17 * (1.0 if i in [1, 2] else 0.9))
+			var fpoly := LegFormula.limb_polygon(base, tip, fr, fr * 0.72, 2)
+			_fill(ctx, fpoly, finger_col)
+			_stroke(ctx, fpoly, outline, edge * 0.62, true)
+		var th_base := palm_c + inward * (palm_ry * 0.70) - fore_dir * (palm_rx * 0.16)
+		var th_tip := th_base + (inward * 0.78 + fore_dir * 0.62).normalized() * (L * 0.42)
+		var th_poly := LegFormula.limb_polygon(th_base, th_tip, W * 0.22, W * 0.16, 2)
+		_fill(ctx, th_poly, finger_col)
+		_stroke(ctx, th_poly, outline, edge * 0.62, true)
+	elif style_n in ["fist", "grip", "hold"]:
+		# 握拳/握物/按腹：紧凑拳头 + 指节线 + 压住拇指
+		var fist_c := palm_c + fore_dir * (L * 0.06)
+		var fist_poly := _ellipse_pts(fist_c, palm_rx * 0.95, palm_ry * 0.98, fore_dir.angle(), 14)
+		_fill(ctx, fist_poly, finger_col)
+		_stroke(ctx, fist_poly, outline, edge * 0.88, true)
+		for k in range(3):
+			var off: float = (float(k) - 1.0) * palm_ry * 0.48
+			var a := fist_c + fore_dir * (palm_rx * 0.28) + inward * off
+			var b := fist_c + fore_dir * (palm_rx * 0.58) + inward * off * 0.92
+			_line(ctx, a, b, line_col, 0.9, true)
+		var th_a := fist_c - fore_dir * (palm_rx * 0.25) + inward * (palm_ry * 0.82)
+		var th_b := fist_c + fore_dir * (palm_rx * 0.42) + inward * (palm_ry * 0.50)
+		_line(ctx, th_a, th_b, outline, 1.15, true)
+		if style_n == "grip":
+			# 握持：内扣手指弧线，视觉上夹住杖/物
+			var grip_c := fist_c + fore_dir * (palm_rx * 0.42)
+			_line(ctx, grip_c + inward * (palm_ry * 0.42), grip_c - inward * (palm_ry * 0.42), outline, 1.2, true)
+	else:
+		# 自然/小巧/宽厚：三根短指节 + 拇指
+		var n_f := 3
+		for i in range(n_f):
+			var sp: float = (float(i) - 1.0) * 0.42
+			var base2 := palm_end + inward * (palm_ry * sp * 0.82)
+			var fdir2 := (fore_dir + inward * sp * 0.35).normalized()
+			var flen: float = L * (0.30 if style_n == "small" else 0.34)
+			var tip2 := base2 + fdir2 * flen
+			var fpoly2 := LegFormula.limb_polygon(base2 - fdir2 * (flen * 0.25), tip2, maxf(0.65, W * 0.18 * broad), maxf(0.5, W * 0.13 * broad), 2)
+			_fill(ctx, fpoly2, finger_col)
+			_stroke(ctx, fpoly2, outline, edge * 0.58, true)
+		var tb := palm_c + inward * (palm_ry * 0.70) - fore_dir * (palm_rx * 0.12)
+		var tt := tb + (inward * 0.74 + fore_dir * 0.56).normalized() * (L * 0.33)
+		var tpoly := LegFormula.limb_polygon(tb, tt, W * 0.20 * broad, W * 0.14 * broad, 2)
+		_fill(ctx, tpoly, finger_col)
+		_stroke(ctx, tpoly, outline, edge * 0.58, true)
+	# 腕部小褶线
+	_line(ctx, palm_c - fore_dir * (palm_rx * 0.60) + inward * (palm_ry * 0.30), palm_c - fore_dir * (palm_rx * 0.38) + inward * (palm_ry * 0.62), line_col, 0.85, true)
 
 
 static func _draw_sleeve_under_layers(_ctx: Dictionary) -> void:
@@ -1466,6 +1712,19 @@ static func _draw_face_down(ctx: Dictionary) -> void:
 	var R: float = float(f["R"])
 	var H: float = float(f["H"])
 	var y_eye: float = float(f["y_eye"])
+	# R2 基础面部明暗：颧骨高光 + 两颊/下颌淡淡阴影，让脸型轮廓更立体（仍保持国风平涂）
+	var hi_col: Color = (col["skin"] as Color).lerp(col["inner"], 0.30)
+	hi_col.a = 0.35
+	_disc_r(ctx, Vector2(-R * 0.36, y_eye - 0.205 * H), R * 0.30, R * 0.115, hi_col)
+	_disc_r(ctx, Vector2(R * 0.36, y_eye - 0.205 * H), R * 0.30, R * 0.115, hi_col)
+	var cheek_sh: Color = col["skin_shadow"] as Color
+	cheek_sh.a = 0.16
+	_disc_r(ctx, Vector2(-R * 0.76, y_eye - 0.20 * H), R * 0.16, R * 0.22, cheek_sh)
+	_disc_r(ctx, Vector2(R * 0.76, y_eye - 0.20 * H), R * 0.16, R * 0.22, cheek_sh)
+	# 下巴/下颌底小阴影
+	var chin_sh: Color = col["skin_shadow"] as Color
+	chin_sh.a = 0.18
+	_disc_r(ctx, Vector2(0.0, float(f["y_top"]) - 0.955 * H), R * 0.26, R * 0.07, chin_sh)
 	# 腮红
 	if _slot_style(ctx, "expression_fx") == "blush":
 		var blush_col: Color = (col["accent"] as Color).lerp(col["skin"], 0.45)
@@ -1504,6 +1763,39 @@ static func _draw_face_down(ctx: Dictionary) -> void:
 	_draw_beard_down(ctx, beard_style, false)
 
 
+static func _eye_lens_points(center: Vector2, w: float, h: float, tilt: float, style: String, outer_drop: float) -> Dictionary:
+	## R2 眼型轮廓：round 更圆、almond 杏仁、narrow 细长、droopy 外眼角下垂；返回 {poly, top, bottom}
+	var n := 10
+	var top_pts := PackedVector2Array()
+	var bot_pts := PackedVector2Array()
+	var poly := PackedVector2Array()
+	var top_p := 0.56 if style == "round" else (0.82 if style == "almond" else (1.12 if style == "narrow" else 0.90))
+	var bot_p := 0.52 if style == "round" else (0.86 if style == "almond" else (1.10 if style == "narrow" else 0.84))
+	for i in range(n + 1):
+		var t := -1.0 + 2.0 * float(i) / float(n)
+		var bulge: float = sqrt(maxf(0.0, 1.0 - t * t))
+		var x := t * w * 0.5
+		var yt: float = h * 0.5 * pow(bulge, top_p)
+		var yb: float = -h * 0.5 * pow(bulge, bot_p)
+		if style == "droopy":
+			# 外眼角（t>0 一侧）整体向下坠，上眼睑外端压低
+			var d: float = maxf(0.0, t)
+			yt -= h * (0.16 + 0.26 * outer_drop) * d * d
+			yb -= h * (0.24 + 0.30 * outer_drop) * d * d
+		elif style == "narrow":
+			# 细长眼：外眼角更尖更平
+			yt *= 0.92
+		var tp := center + Vector2(x, yt).rotated(tilt)
+		var bp := center + Vector2(x, yb).rotated(tilt)
+		top_pts.append(tp)
+		bot_pts.append(bp)
+	for i in range(n + 1):
+		poly.append(top_pts[i])
+	for i2 in range(n - 1, 0, -1):
+		poly.append(bot_pts[i2])
+	return {"poly": poly, "top": top_pts, "bottom": bot_pts}
+
+
 static func _draw_eye(ctx: Dictionary, eye: Dictionary, center_override: Variant = null, w_scale: float = 1.0, h_scale: float = 1.0, tilt_override: Variant = null) -> void:
 	var col: Dictionary = ctx["col"]
 	var outline: Color = ctx["outline"]
@@ -1515,6 +1807,7 @@ static func _draw_eye(ctx: Dictionary, eye: Dictionary, center_override: Variant
 	var h: float = float(eye["h"]) * h_scale
 	var tilt: float = float(eye["tilt_rad"]) if tilt_override == null else float(tilt_override)
 	var open_v: float = float(eye["open"])
+	var eye_style := String(eye.get("style", "almond"))
 	# 闭眼/眯成线
 	if open_v < 0.25:
 		var closed_pts := _quad_pts(center + Vector2(-w * 0.5, 0.1 * kw), center + Vector2(0.0, -h * 0.45), center + Vector2(w * 0.5, 0.15 * kw), 6)
@@ -1522,7 +1815,8 @@ static func _draw_eye(ctx: Dictionary, eye: Dictionary, center_override: Variant
 		_line(ctx, center + Vector2(w * 0.48, 0.15 * kw), center + Vector2(w * 0.58, 0.15 * kw - 0.9 * kw), outline, 1.0, true)
 		return
 	var white_col: Color = ctx["eye_white"]
-	var white_poly := _ellipse_pts(center, w * 0.5, h * 0.5, tilt, 18)
+	var lens := _eye_lens_points(center, w, h, tilt, eye_style, float(eye.get("outer_drop", 0.0)))
+	var white_poly: PackedVector2Array = lens["poly"]
 	_fill(ctx, white_poly, white_col)
 	_stroke(ctx, white_poly, _shade(ctx, col["skin_shadow"], 0.18), 0.9, true)
 	# 虹膜/瞳孔/高光
@@ -1532,39 +1826,28 @@ static func _draw_eye(ctx: Dictionary, eye: Dictionary, center_override: Variant
 	else:
 		ic = center + Vector2(w * 0.10, -h * 0.05).rotated(tilt)
 	var iris_r: float = minf(h * 0.46, w * 0.42)
-	var iris_poly := _ellipse_pts(ic, iris_r, iris_r * 1.04, 0.0, 14)
+	var iris_rx: float = iris_r * (1.04 if eye_style != "narrow" else 1.10)
+	var iris_ry: float = iris_r * (1.04 if eye_style != "narrow" else 0.92)
+	var iris_poly := _ellipse_pts(ic, iris_rx, iris_ry, 0.0, 14)
 	_fill(ctx, iris_poly, _shade(ctx, col["hair_shadow"], 0.05))
 	_stroke(ctx, iris_poly, outline, 0.8, true)
-	_disc(ctx, ic + Vector2(0.0, -iris_r * 0.12), iris_r * 0.52, _shade(ctx, outline, 0.0))
+	_disc(ctx, ic + Vector2(0.0, -iris_ry * 0.12), minf(iris_rx, iris_ry) * 0.52, _shade(ctx, outline, 0.0))
 	_disc(ctx, ic + Vector2(-iris_r * 0.32, iris_r * 0.34), maxf(0.55, iris_r * 0.26), col["inner"])
-	# 上眼睑：沿椭圆上半弧
-	var lid_pts := PackedVector2Array()
-	var n_lid := 9
-	for i in range(n_lid + 1):
-		var ang: float = PI * float(i) / float(n_lid)  # 180°→0° 取上半弧：用 PI - ...
-		var a2: float = PI - ang
-		var lx := cos(a2) * (w * 0.5)
-		var ly := sin(a2) * (h * 0.5)
-		lid_pts.append(center + Vector2(lx, ly).rotated(tilt))
-	_stroke(ctx, lid_pts, outline, 1.42, false, true)
+	# 上眼睑：贴着眼型上缘（圆眼/细长/垂眼各不相同）
+	_stroke(ctx, lens["top"], outline, 1.42, false, true)
 	# 外眼角小睫毛
-	var outer_ang := tilt
-	var outer_dir := Vector2(1, 0).rotated(outer_ang)
-	# 通过 center_override 时不知道左右，偷懒用虹膜偏移方向判定（正面两眼仍准确）
 	var outer_sign := 1.0
 	if center_override == null:
 		var ec: Vector2 = eye["center"]
 		outer_sign = 1.0 if ec.x >= 0.0 else -1.0
 		var od: Vector2 = Vector2(outer_sign * cos(tilt), sin(tilt))
-		_stroke(ctx, PackedVector2Array([center + Vector2(outer_sign * w * 0.48, 0.0).rotated(tilt), center + Vector2(outer_sign * w * 0.48, 0.0).rotated(tilt) + od * 1.5 * kw + Vector2(0.0, 0.4 * kw)]), outline, 1.05, false, true)
+		var drop_extra := Vector2(0.0, -0.8 * kw) if eye_style == "droopy" else Vector2.ZERO
+		_stroke(ctx, PackedVector2Array([center + Vector2(outer_sign * w * 0.47, 0.0).rotated(tilt), center + Vector2(outer_sign * w * 0.48, 0.0).rotated(tilt) + od * 1.55 * kw + Vector2(0.0, 0.4 * kw) + drop_extra]), outline, 1.05, false, true)
+		if eye_style == "round":
+			# 圆眼：下眼睑加一点弧度阴影
+			_stroke(ctx, lens["bottom"], _shade(ctx, col["skin_shadow"], 0.30), 0.8, false, true)
 	# 下眼睑淡淡一条
-	var low_pts := PackedVector2Array()
-	for i in range(5):
-		var t: float = -0.72 + 1.44 * float(i) / 4.0
-		var lx2 := t * w * 0.5
-		var ly2 := -sqrt(maxf(0.0, 1.0 - t * t)) * h * 0.5 * 0.75
-		low_pts.append(center + Vector2(lx2, ly2).rotated(tilt))
-	_stroke(ctx, low_pts, _shade(ctx, col["skin_shadow"], 0.25), 0.85, false, true)
+	_stroke(ctx, lens["bottom"], _shade(ctx, col["skin_shadow"], 0.25), 0.85, false, true)
 
 
 static func _draw_nose_down(ctx: Dictionary) -> void:
@@ -1821,6 +2104,9 @@ static func _hairline_cap_points(ctx: Dictionary, hairline_v: float, extra_lift:
 	var y_top: float = float(f["y_top"])
 	var kw: float = float(p["kw"])
 	var cap: float = float(f["hair"]["cap_h"]) + extra_lift
+	# R2：发际线改为一条平顺的拱形弧线（去掉 R1 在 ±0.5R 处两处向下垂的“双峰”刘海边缘——深色头发时
+# 正面看很像多出两条粗眉毛，也容易被误认为衣服/头饰穿到额头）。发际线整体高于眉位，留出干净额头。
+	var hairline_y: float = y_top - hairline_v * H
 	var pts := PackedVector2Array([
 		Vector2(-R * 1.05, y_top - 0.56 * H),
 		Vector2(-R * 1.055 - 0.3 * kw, y_top - 0.35 * H),
@@ -1835,13 +2121,13 @@ static func _hairline_cap_points(ctx: Dictionary, hairline_v: float, extra_lift:
 		Vector2(R * 1.025, y_top - 0.12 * H),
 		Vector2(R * 1.055 + 0.3 * kw, y_top - 0.35 * H),
 		Vector2(R * 1.05, y_top - 0.56 * H),
-		Vector2(R * 0.83, y_top - hairline_v * H),
-		Vector2(R * 0.50, y_top - (hairline_v + 0.032) * H),
-		Vector2(R * 0.17, y_top - (hairline_v + 0.008) * H),
-		Vector2(0.0, y_top - (hairline_v + 0.024) * H),
-		Vector2(-R * 0.17, y_top - (hairline_v + 0.008) * H),
-		Vector2(-R * 0.50, y_top - (hairline_v + 0.032) * H),
-		Vector2(-R * 0.83, y_top - hairline_v * H),
+		Vector2(R * 0.90, hairline_y - 0.018 * H),
+		Vector2(R * 0.62, hairline_y + 0.010 * H),
+		Vector2(R * 0.30, hairline_y + 0.030 * H),
+		Vector2(0.0, hairline_y + 0.040 * H),
+		Vector2(-R * 0.30, hairline_y + 0.030 * H),
+		Vector2(-R * 0.62, hairline_y + 0.010 * H),
+		Vector2(-R * 0.90, hairline_y - 0.018 * H),
 	])
 	return pts
 
@@ -1877,13 +2163,15 @@ static func _draw_side_lock_down(ctx: Dictionary, side: int, length_px: float, w
 	var H: float = float(f["H"])
 	var y_top: float = float(f["y_top"])
 	var s: float = float(side)
-	var top := Vector2(s * R * 0.98, y_top - 0.28 * H)
+	# R2：鬓发贴着脸外缘往下（起点挪到太阳穴外侧 R*1.04，中段外鼓），不再从额角斜穿脸颊/眼睛
+	var lock_len: float = minf(length_px, 0.30 * H)
+	var top := Vector2(s * R * 1.035, y_top - 0.25 * H)
 	var pts := PackedVector2Array([
-		top + Vector2(-s * width_px * 0.45, 2.0),
-		top + Vector2(s * width_px * 0.35, 2.4),
-		top + Vector2(s * width_px * 0.42, -length_px * 0.55),
-		top + Vector2(s * width_px * 0.06, -length_px),
-		top + Vector2(-s * width_px * 0.40, -length_px * 0.48),
+		top + Vector2(-s * width_px * 0.42, 2.0),
+		top + Vector2(s * width_px * 0.34, 2.4),
+		top + Vector2(s * (width_px * 0.62), -lock_len * 0.52),
+		top + Vector2(s * (width_px * 0.22), -lock_len),
+		top + Vector2(-s * (width_px * 0.30), -lock_len * 0.46),
 	])
 	_fill(ctx, pts, col["hair"])
 	_stroke(ctx, pts, outline, edge * 0.95, true)
@@ -1984,15 +2272,16 @@ static func _draw_hair_front_down(ctx: Dictionary) -> void:
 		hairline_v = 0.198
 	_draw_hair_cap_with_outline(ctx, hairline_v)
 	# 鬓角/侧发
-	var lock_len := 12.0 * kw
+	var lock_len := 10.0 * kw
 	if style == "hair_long":
-		lock_len = minf(float(f["hair"]["long_bottom_y"]) - (y_top - 0.28 * H), 68.0 * kw)
+		# 披发的长发主体已在身体后方（_draw_hair_back_down），正面鬓发只留太阳穴到下颌的短框，避免长发条横穿脸
+		lock_len = minf(16.0 * kw, 0.28 * H)
 	elif style == "hair_short_tied":
-		lock_len = 10.0 * kw if arch != "child" else 7.0 * kw
+		lock_len = 9.5 * kw if arch != "child" else 6.5 * kw
 	elif style == "hair_scholar_bun":
-		lock_len = 11.0 * kw
+		lock_len = 10.0 * kw
 	for side in [-1, 1]:
-		_draw_side_lock_down(ctx, side, lock_len, 4.4 * kw)
+		_draw_side_lock_down(ctx, side, lock_len, 3.8 * kw)
 	# 顶部发髻/发束
 	var top_cap: float = float(f["hair"]["cap_h"])
 	if style == "hair_high_bun":
@@ -2216,35 +2505,25 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 	if style == "hair_short_tied":
 		hairline_v = 0.20
 	var hv_y: float = y_top - hairline_v * H
-	# 侧面发帽（包住头顶+后脑勺）
-	var cap_pts := PackedVector2Array([
-		Vector2(hs + 0.34 * R, hv_y + 0.02 * H),
-		Vector2(hs + 0.44 * R, y_top + 0.0 * H - 0.01 * H),
-		Vector2(hs + 0.32 * R, y_top + cap * 0.78),
-		Vector2(hs + 0.02 * R, y_top + cap),
-		Vector2(hs - 0.28 * R, y_top + cap * 0.80),
-		Vector2(hs - 0.42 * R, y_top + 0.01 * H),
-		Vector2(hs - 0.34 * R, y_top - 0.18 * H),
-	])
-	# 用曲线连接外轮廓，更圆润
-	var cap_poly := FaceFormula.catmull_rom_closed(np_append_points(cap_pts, [
-		Vector2(hs - 1.02 * R, y_top - 0.30 * H),
-		Vector2(hs - 0.96 * R, y_top - 0.55 * H),
-		Vector2(hs - 0.64 * R, y_top - 0.48 * H),
-		Vector2(hs - 0.32 * R, y_top - 0.36 * H),
-		Vector2(hs + 0.01 * R, y_top - 0.34 * H),
-		Vector2(hs + 0.22 * R, y_top - 0.30 * H),
-	]), 3)
+	# R2：侧面发帽改为一条顺序闭合的轮廓（额前发际→头顶→后脑→耳后→颞部），
+	# 不再把两段乱序点塞进 catmull-rom（R1 容易出现自交：侧面看像多出一块黑胡子、头顶还会漏风）
+	var cap_pts: Array = [
+		Vector2(hs + 0.42 * R, y_top - 0.13 * H),
+		Vector2(hs + 0.48 * R, y_top + 0.02 * H),
+		Vector2(hs + 0.38 * R, y_top + cap * 0.74),
+		Vector2(hs + 0.08 * R, y_top + cap * 1.02),
+		Vector2(hs - 0.28 * R, y_top + cap * 0.94),
+		Vector2(hs - 0.66 * R, y_top + cap * 0.50),
+		Vector2(hs - 0.92 * R, y_top - 0.05 * H),
+		Vector2(hs - 0.88 * R, y_top - 0.28 * H),
+		Vector2(hs - 0.62 * R, y_top - 0.40 * H),
+		Vector2(hs - 0.34 * R, y_top - 0.30 * H),
+		Vector2(hs - 0.10 * R, y_top - 0.20 * H),
+		Vector2(hs + 0.18 * R, y_top - 0.17 * H),
+	]
+	var cap_poly := FaceFormula.catmull_rom_closed(cap_pts, 3)
 	_fill(ctx, cap_poly, col["hair"])
 	_stroke(ctx, cap_poly, outline, edge * 1.1, true)
-	# 侧面鬓角
-	var lock_pts := PackedVector2Array([
-		Vector2(hs + 0.11 * R, y_top - 0.29 * H), Vector2(hs + 0.18 * R, y_top - 0.33 * H),
-		Vector2(hs + 0.10 * R, y_top - 0.44 * H), Vector2(hs + 0.02 * R, y_top - 0.48 * H),
-		Vector2(hs + 0.02 * R, y_top - 0.36 * H),
-	])
-	_fill(ctx, lock_pts, col["hair"])
-	_stroke(ctx, lock_pts, outline, edge * 0.95, true)
 	# 鬓角后面发丝
 	var hc: Color = _shade(ctx, col["hair"], 0.22)
 	_line(ctx, Vector2(hs - R * 0.20, y_top + cap * 0.72), Vector2(hs - R * 0.62, y_top - 0.42 * H), hc, 0.95, false)
@@ -2275,13 +2554,13 @@ static func _draw_hair_front_side(ctx: Dictionary) -> void:
 				c3.y = 254.5 - r3
 			_draw_bun_circle(ctx, c3, r3)
 	elif style == "hair_long":
-		# 侧面长鬓发，垂到肩前
+		# 侧面长鬓发贴后颌/肩后垂下，不再挂在脸正前方
 		var long_hair := PackedVector2Array([
-			Vector2(hs + 0.14 * R, y_top - 0.30 * H),
-			Vector2(hs + 0.30 * R, y_top - 0.44 * H),
-			Vector2(hs + 0.26 * R, float(p["y_shoulder_base"]) - 8.0 * kw),
-			Vector2(hs + 0.12 * R, float(p["y_shoulder_base"]) - 2.0 * kw),
-			Vector2(hs + 0.04 * R, y_top - 0.44 * H),
+			Vector2(hs - 0.30 * R, y_top - 0.28 * H),
+			Vector2(hs - 0.06 * R, y_top - 0.40 * H),
+			Vector2(hs - 0.04 * R, float(p["y_shoulder_base"]) - 7.0 * kw),
+			Vector2(hs - 0.20 * R, float(p["y_shoulder_base"]) - 2.0 * kw),
+			Vector2(hs - 0.26 * R, y_top - 0.42 * H),
 		])
 		_fill(ctx, long_hair, col["hair"])
 		_stroke(ctx, long_hair, outline, edge * 0.95, true)
@@ -2688,6 +2967,45 @@ static func _draw_props(ctx: Dictionary) -> void:
 		_disc(ctx, c3 + Vector2(0.0, 1.6 * kw), 1.2 * kw, _shade(ctx, ac, 0.22))
 		_disc(ctx, hand, 2.4 * kw, skin)
 		_stroke(ctx, _ellipse_pts(hand, 2.4 * kw, 2.4 * kw, 0.0, 12), outline, edge * 0.8, true)
+
+
+static func _draw_pose_prop(ctx: Dictionary) -> void:
+	## 动作“拄拐/扶墙”的自动支撑手杖：右手握杖位置由姿态手臂链算出；若本来已配拐杖则不重复画。
+	var pose: Dictionary = ctx.get("pose", {})
+	if String(pose.get("prop", "none")) != "staff":
+		return
+	if _slot_style(ctx, "hand_prop", "none") == "cane":
+		return
+	var col: Dictionary = ctx["col"]
+	var p: Dictionary = ctx["p"]
+	var outline: Color = ctx["outline"]
+	var edge := float(ctx["edge"])
+	var kw: float = float(p["kw"])
+	var base: String = ctx["base"]
+	var chain := BodyFormula.arm_chain(p, 1, String(ctx["formula_view"]))
+	var hand: Vector2 = chain["hand_center"]
+	var wood: Color = ctx["wood"]
+	var gx: float = hand.x + (2.6 * kw if base == "side" else 4.4 * kw)
+	var bottom := Vector2(gx, 1.0 * kw)
+	var top := Vector2(hand.x + 1.6 * kw, hand.y + 11.0 * kw)
+	# 杖身
+	_stroke(ctx, PackedVector2Array([bottom, top]), outline, 3.8 * kw, false, true)
+	_stroke(ctx, PackedVector2Array([bottom, top]), wood, 2.25 * kw, false, true)
+	# 弯钩杖头（朝手外侧）
+	var hook := _quad_pts(top, top + Vector2(1.2 * kw, 6.2 * kw), top + Vector2(6.2 * kw, 4.4 * kw), 6)
+	_stroke(ctx, hook, outline, 3.6 * kw, false, true)
+	_stroke(ctx, hook, wood, 2.1 * kw, false, true)
+	_disc(ctx, top + Vector2(6.2 * kw, 4.4 * kw), 2.05 * kw, wood)
+	_stroke(ctx, _ellipse_pts(top + Vector2(6.2 * kw, 4.4 * kw), 2.05 * kw, 2.05 * kw, 0.0, 12), outline, edge * 0.8, true)
+	# 竹节
+	for frac in [0.25, 0.52, 0.78]:
+		var jp := bottom.lerp(top, frac)
+		_line(ctx, jp + Vector2(-1.9 * kw, 0.1 * kw), jp + Vector2(1.9 * kw, 0.1 * kw), _shade(ctx, wood, 0.25), 1.0, true)
+	# 握点补一圈手指压住杖身
+	var grip_c := hand.lerp(top, 0.12)
+	_disc_r(ctx, grip_c, 2.5 * kw, 2.4 * kw, col["skin"])
+	_stroke(ctx, _ellipse_pts(grip_c, 2.5 * kw, 2.4 * kw, 0.0, 12), outline, edge * 0.8, true)
+	_line(ctx, grip_c + Vector2(-1.7 * kw, -0.9 * kw), grip_c + Vector2(1.7 * kw, -0.9 * kw), _shade(ctx, col["skin_shadow"], 0.25), 0.9, true)
 
 
 static func _rot(v: Vector2, ang: float) -> Vector2:

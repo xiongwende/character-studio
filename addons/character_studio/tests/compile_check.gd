@@ -70,6 +70,10 @@ const SCRIPTS: Array[String] = [
 	"res://addons/character_studio/paperdoll/render/character_renderer.gd",
 	"res://addons/character_studio/paperdoll/ui/paperdoll_preview.gd",
 	"res://addons/character_studio/paperdoll/ui/paperdoll_panel.gd",
+	# 随机人物工坊 R2（脸型母版库、7 套动作姿态库、四向动画帧导出器）
+	"res://addons/character_studio/paperdoll/formula/face_shapes.gd",
+	"res://addons/character_studio/paperdoll/motion/pose_library.gd",
+	"res://addons/character_studio/paperdoll/motion/animation_exporter.gd",
 ]
 
 func _init() -> void:

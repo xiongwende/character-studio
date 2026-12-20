@@ -17,6 +17,8 @@ const CompatRules := preload("res://addons/character_studio/paperdoll/parts/comp
 const Guard := preload("res://addons/character_studio/paperdoll/formula/guard.gd")
 const CharacterRenderer := preload("res://addons/character_studio/paperdoll/render/character_renderer.gd")
 const PreviewScript := preload("res://addons/character_studio/paperdoll/ui/paperdoll_preview.gd")
+const PoseLibrary := preload("res://addons/character_studio/paperdoll/motion/pose_library.gd")
+const AnimationExporter := preload("res://addons/character_studio/paperdoll/motion/animation_exporter.gd")
 const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 
@@ -86,6 +88,7 @@ var _preset_buttons: Dictionary = {}
 var _preset_icon_tex: Dictionary = {}
 var _saved_box: VBoxContainer
 var _saved_hint: Label
+var _btn_migrate: Button
 # 中
 var _preview: Control
 var _preview_tex: Dictionary = {}
@@ -116,6 +119,20 @@ var _json_view: TextEdit
 var _full_validate_label: Label
 var _group_widgets: Dictionary = {}
 var _preview_timer: Timer
+# R2 动作预览与导出
+var _action_id := ""              # "" = 静态四向；否则为 PoseLibrary 动作 id
+var _last_action_id := "walk"     # 从静态直接点【导出动作帧】时默认用的动作
+var _frame_index := 0
+var _playing := false
+var _play_timer: Timer
+var _anim_tex: Dictionary = {}    # dir -> Array[Texture2D]
+var _action_opt: OptionButton
+var _btn_play: Button
+var _btn_frame_prev: Button
+var _btn_frame_next: Button
+var _lbl_frame: Label
+var _btn_export_action: Button
+var _last_action_export_dir := ""
 
 
 func _ready() -> void:
@@ -129,7 +146,7 @@ func _ready() -> void:
 	_seed_edit.text = "20261220"
 	_sync_all(true)
 	refresh_all_previews()
-	_set_status("随机人物工坊：已载入母版「清瘦少年」（种子 20261220）。左边换母版，中间看静态四向，右边调参数和部件；【完整检查器】里是全部参数与 JSON。", false)
+	_set_status("随机人物工坊 R2：已载入母版「清瘦少年」（种子 20261220）。中间默认静态四向；上方【动作】选 7 套动作之一可播放/逐帧看行走、跛行、拄拐、挥手，再点【导出动作帧】导出 4 向 6 帧全套文件。", false)
 
 
 func _build_ui() -> void:
@@ -158,7 +175,7 @@ func _build_topbar(root: VBoxContainer) -> void:
 	bar.add_child(row)
 	var title := UiKit.make_label("随机人物工坊", 15, UiKit.C_GOLD_HI)
 	row.add_child(title)
-	var sub := UiKit.make_label("参数底模 · R1 静态", 11, UiKit.C_MUTED)
+	var sub := UiKit.make_label("参数底模 · R2 遮挡/人体/四向动作", 11, UiKit.C_MUTED)
 	sub.clip_text = true
 	row.add_child(sub)
 	var sp := Control.new()
@@ -193,6 +210,10 @@ func _build_topbar(root: VBoxContainer) -> void:
 	_btn_export.tooltip_text = "导出四向 384×576 PNG、2×2 预览图与 character_spec.json 到 build/stage_studio/exports/paperdoll/"
 	_btn_export.pressed.connect(_on_export_pressed)
 	row.add_child(_btn_export)
+	_btn_export_action = _small_btn("导出动作帧", 92, 28)
+	_btn_export_action.tooltip_text = "把当前动作导出为 4 向 × 6 帧 @8fps：单帧 PNG、精灵表、SpriteFrames .tres、预览场景 .tscn、frames_meta.json（未选动作时默认导出普通行走）"
+	_btn_export_action.pressed.connect(_on_export_action_pressed)
+	row.add_child(_btn_export_action)
 
 
 func _make_preset_icon(preset_id: String) -> Texture2D:
@@ -294,6 +315,13 @@ func _build_left(body: HBoxContainer) -> void:
 	left.add_child(UiKit.make_section("已保存人物", 13))
 	_saved_hint = UiKit.make_hint("还没有保存的人物；点上方【保存当前】就存到这里。", 11)
 	left.add_child(_saved_hint)
+	# R1 旧存档只读兼容：检测到旧规则集时显示“一键迁移为 R2 新档”按钮（不覆盖旧档，另存时生成新指纹条目）
+	_btn_migrate = _small_btn("迁移当前 R1 旧档为 R2", 0, 26)
+	_btn_migrate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_migrate.tooltip_text = "把当前载入的 R1 旧存档标记升级为 R2 新档（formula_gen=2）；参数/槽位/锁定完全保留，外观按 R2 新人体公式重绘，点【保存当前】后落盘"
+	_btn_migrate.pressed.connect(_on_migrate_pressed)
+	_btn_migrate.visible = false
+	left.add_child(_btn_migrate)
 	_saved_box = VBoxContainer.new()
 	_saved_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_saved_box.add_theme_constant_override("separation", 3)
@@ -322,6 +350,37 @@ func _build_center(body: HBoxContainer) -> void:
 		b.pressed.connect(_on_dir_button_pressed.bind(d))
 		row1.add_child(b)
 		_dir_buttons[d] = b
+	# R2：动作下拉 + 播放/逐帧（默认「静态四向」，选动作后切到动作帧预览）
+	row1.add_child(UiKit.make_label("动作", 12, UiKit.C_MUTED))
+	_action_opt = OptionButton.new()
+	_action_opt.custom_minimum_size = Vector2(108, 28)
+	_action_opt.add_theme_font_size_override("font_size", 12)
+	_action_opt.focus_mode = Control.FOCUS_ALL
+	_action_opt.tooltip_text = "选「静态四向」看 R1 四向立绘；选 7 套动作之一后，中央预览按 4 向 × 6 帧 @8fps 播放/逐帧查看"
+	_action_opt.add_item("静态四向", 0)
+	var act_idx := 1
+	for aid in PoseLibrary.action_ids():
+		_action_opt.add_item(PoseLibrary.action_label(String(aid)), act_idx)
+		_action_opt.set_item_metadata(act_idx, String(aid))
+		act_idx += 1
+	_action_opt.item_selected.connect(_on_action_selected_index)
+	row1.add_child(_action_opt)
+	_btn_play = _small_btn("▶ 播放", 58, 28)
+	_btn_play.tooltip_text = "播放/暂停当前动作（6 帧循环 @8fps）；静态模式下点它会切到普通行走"
+	_btn_play.pressed.connect(_on_play_pressed)
+	row1.add_child(_btn_play)
+	_btn_frame_prev = _small_btn("‹", 26, 28)
+	_btn_frame_prev.tooltip_text = "上一帧（暂停时逐帧看动作）"
+	_btn_frame_prev.pressed.connect(func(): _step_frame(-1))
+	row1.add_child(_btn_frame_prev)
+	_btn_frame_next = _small_btn("›", 26, 28)
+	_btn_frame_next.tooltip_text = "下一帧（也可点中央大图切下一帧）"
+	_btn_frame_next.pressed.connect(func(): _step_frame(1))
+	row1.add_child(_btn_frame_next)
+	_lbl_frame = UiKit.make_label("静态", 11, UiKit.C_MUTED)
+	_lbl_frame.custom_minimum_size = Vector2(52, 0)
+	_lbl_frame.tooltip_text = "当前动作帧号 / 总帧数 / 帧率"
+	row1.add_child(_lbl_frame)
 	# 第二行：叠加开关
 	var row2 := HFlowContainer.new()
 	row2.add_theme_constant_override("h_separation", 4)
@@ -355,6 +414,7 @@ func _build_center(body: HBoxContainer) -> void:
 	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview.direction_selected.connect(_on_preview_direction_selected)
+	_preview.frame_advance_requested.connect(_on_preview_frame_advance_requested)
 	mid.add_child(_preview)
 
 	var info := HFlowContainer.new()
@@ -620,6 +680,8 @@ func _sync_all(rebuild_slots: bool) -> void:
 	_sync_preset_buttons()
 	_update_info()
 	_update_inspector()
+	_sync_action_widgets()
+	_sync_legacy_button()
 	_syncing_ui = false
 
 
@@ -733,6 +795,7 @@ func _update_inspector() -> void:
 		"锁定槽位（%d）：%s" % [ls.size(), ", ".join(ls) if not ls.is_empty() else "无"],
 		"出界参数（超出默认区间，但在硬区间内）：%s" % (str(ood) if not ood.is_empty() else "无"),
 		"导出目录：%s" % (CsPaths.PAPERDOLL_EXPORTS_DIR + "/<角色>/"),
+		"动作导出：%s" % (CsPaths.PAPERDOLL_EXPORTS_DIR + "/<角色>/animation/<动作>/（4 向 × 6 帧 @8fps + 精灵表 + SpriteFrames .tres + 预览 .tscn + frames_meta.json）"),
 	]
 	_inspector_meta.text = "\n".join(lines)
 	_full_validate_label.text = Guard.format_result(res)
@@ -762,9 +825,235 @@ func refresh_all_previews() -> void:
 		_preview_timer.stop()
 	_pending_preview = false
 	_preview.set_images(_preview_tex.duplicate())
-	_preview.set_character(_spec)
-	_preview.set_direction(_current_dir)
 	_sync_dir_buttons()
+	if _action_id == "":
+		_anim_tex.clear()
+		_preview.clear_animation_frames()
+		_preview.set_character(_spec)
+		_preview.set_direction(_current_dir)
+		_sync_action_widgets()
+		return
+	# 动作模式：每个方向先备好第 0 帧给缩略图，当前方向备齐 6 帧供播放/逐帧
+	_anim_tex.clear()
+	for d2 in DIRS:
+		_anim_tex[d2] = [_render_action_frame(d2, _action_id, 0)]
+	_ensure_action_dir(_current_dir)
+	_frame_index = clampi(_frame_index, 0, PoseLibrary.FRAME_COUNT - 1)
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
+	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_preview.set_direction(_current_dir)
+	_sync_action_widgets()
+
+
+func _render_action_frame(dir: String, action: String, frame: int) -> Texture2D:
+	if _spec.is_empty():
+		return null
+	var img: Image = CharacterRenderer.render(_spec, dir, {"scale": 1, "supersample": 2, "action": action, "frame": frame})
+	if img == null or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _ensure_action_dir(dir: String) -> void:
+	## 保证该方向 6 帧都已生成（首次切到该方向或首次播放时补齐）
+	if _action_id == "" or _spec.is_empty():
+		return
+	var arr: Array = _anim_tex.get(dir, [])
+	for i in range(arr.size(), PoseLibrary.FRAME_COUNT):
+		arr.append(_render_action_frame(dir, _action_id, i))
+	_anim_tex[dir] = arr
+
+
+func _sync_action_widgets() -> void:
+	## 同步动作下拉/播放按钮/帧号标签的显示
+	if _action_opt != null:
+		var want_idx := 0
+		if _action_id != "":
+			var ids: Array = PoseLibrary.action_ids()
+			var k := ids.find(_action_id)
+			want_idx = k + 1 if k >= 0 else 0
+		if _action_opt.selected != want_idx:
+			_action_opt.select(want_idx)
+	if _btn_play != null:
+		_btn_play.text = "⏸ 暂停" if _playing else "▶ 播放"
+	if _lbl_frame != null:
+		if _action_id == "":
+			_lbl_frame.text = "静态"
+			_lbl_frame.add_theme_color_override("font_color", UiKit.C_MUTED)
+		else:
+			_lbl_frame.text = "%d/%d · %dfps" % [_frame_index + 1, PoseLibrary.FRAME_COUNT, PoseLibrary.FPS]
+			_lbl_frame.add_theme_color_override("font_color", UiKit.C_GOLD_HI)
+	if _btn_frame_prev != null:
+		_btn_frame_prev.disabled = _action_id == ""
+	if _btn_frame_next != null:
+		_btn_frame_next.disabled = _action_id == ""
+
+
+func _ensure_play_timer() -> void:
+	if _play_timer != null:
+		return
+	_play_timer = Timer.new()
+	_play_timer.one_shot = false
+	_play_timer.wait_time = 1.0 / float(PoseLibrary.FPS)
+	_play_timer.timeout.connect(_on_play_tick)
+	add_child(_play_timer)
+
+
+func _on_action_selected_index(index: int) -> void:
+	var aid := ""
+	if index > 0:
+		aid = String(_action_opt.get_item_metadata(index))
+	set_action(aid)
+
+
+func set_action(action_id: String) -> void:
+	## 公共入口："" = 静态四向；否则切到指定动作并暂停在第 0 帧（测试/外部调用同样可用）
+	if action_id != "" and PoseLibrary.get_action(action_id).is_empty():
+		return
+	_stop_playing()
+	_action_id = action_id
+	_frame_index = 0
+	if _action_id != "":
+		_last_action_id = _action_id
+	if _preview_tex.is_empty() or _pending_preview:
+		refresh_all_previews()
+	else:
+		refresh_action_preview_only()
+	if action_id == "":
+		_set_status("已切回静态四向预览", false)
+	else:
+		var a := PoseLibrary.get_action(action_id)
+		_set_status("动作预览：%s（%d 向 × %d 帧 @%dfps）——%s。点中央大图或 ‹ › 逐帧，点【▶ 播放】循环播放" % [
+			String(a.get("label", action_id)), 4, PoseLibrary.FRAME_COUNT, PoseLibrary.FPS, String(a.get("desc", ""))
+		], false)
+
+
+func refresh_action_preview_only() -> void:
+	## 只重算动作帧，不重画静态四向（切动作/逐帧时更快）
+	if _preview == null:
+		return
+	_sync_dir_buttons()
+	if _action_id == "":
+		_anim_tex.clear()
+		_preview.clear_animation_frames()
+		_preview.set_character(_spec)
+		_preview.set_direction(_current_dir)
+		_sync_action_widgets()
+		return
+	# 切动作/换动作重算：清掉旧动作缓存，四向各备第 0 帧，当前方向备齐 6 帧
+	_anim_tex.clear()
+	for d2 in DIRS:
+		_anim_tex[d2] = [_render_action_frame(d2, _action_id, 0)]
+	_ensure_action_dir(_current_dir)
+	_frame_index = clampi(_frame_index, 0, PoseLibrary.FRAME_COUNT - 1)
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
+	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_preview.set_direction(_current_dir)
+	_sync_action_widgets()
+
+
+func _on_play_pressed() -> void:
+	if _action_id == "":
+		# 静态模式下点播放：直接切到普通行走并开始播放
+		set_action("walk")
+		_start_playing()
+		return
+	if _playing:
+		_stop_playing()
+	else:
+		_start_playing()
+
+
+func _start_playing() -> void:
+	if _action_id == "":
+		return
+	_ensure_play_timer()
+	_ensure_action_dir(_current_dir)
+	_playing = true
+	_play_timer.wait_time = 1.0 / float(PoseLibrary.FPS)
+	_play_timer.start()
+	_sync_action_widgets()
+
+
+func _stop_playing() -> void:
+	_playing = false
+	if _play_timer != null:
+		_play_timer.stop()
+	if _btn_play != null:
+		_btn_play.text = "▶ 播放"
+
+
+func _on_play_tick() -> void:
+	if _action_id == "" or _preview == null:
+		return
+	_ensure_action_dir(_current_dir)
+	_frame_index = (_frame_index + 1) % PoseLibrary.FRAME_COUNT
+	_apply_current_frame()
+
+
+func _step_frame(delta: int) -> void:
+	if _action_id == "" or _preview == null:
+		return
+	if _playing:
+		_stop_playing()
+	_ensure_action_dir(_current_dir)
+	_frame_index = posmod(_frame_index + delta, PoseLibrary.FRAME_COUNT)
+	_apply_current_frame()
+
+
+func _on_preview_frame_advance_requested(_dir: String) -> void:
+	_step_frame(1)
+
+
+func _apply_current_frame() -> void:
+	_preview.set_frame(_frame_index)
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
+	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_sync_action_widgets()
+
+
+func get_current_action() -> String:
+	return _action_id
+
+
+func get_current_frame() -> int:
+	return _frame_index
+
+
+func is_playing() -> bool:
+	return _playing
+
+
+func get_animation_textures() -> Dictionary:
+	return _anim_tex
+
+
+func export_current_action() -> Dictionary:
+	## 把当前动作导出为 4 向 × 6 帧全套文件；静态模式下默认导出普通行走
+	var aid := _action_id if _action_id != "" else _last_action_id
+	if _spec.is_empty():
+		return {"ok": false, "error": "当前没有人物"}
+	if Guard.validate(_spec).is_empty():
+		return {"ok": false, "error": "校验失败"}
+	var r: Dictionary = AnimationExporter.export_action(_spec, aid, {})
+	if bool(r.get("ok", false)):
+		_last_action_export_dir = String(r.get("dir", ""))
+	return r
+
+
+func _on_export_action_pressed() -> void:
+	var aid := _action_id if _action_id != "" else _last_action_id
+	var r := export_current_action()
+	if bool(r.get("ok", false)):
+		_set_status("已导出动作帧「%s」：%s（4 向 × 6 帧 + 精灵表 + %s.tres + 预览场景 .tscn + frames_meta.json）" % [
+			PoseLibrary.action_label(aid), String(r.get("dir", "")), aid
+		], false)
+	else:
+		_set_status("导出动作帧失败：%s" % String(r.get("error", "")), true)
+
+
+func get_last_action_export_dir() -> String:
+	return _last_action_export_dir
 
 
 func get_preview_textures() -> Dictionary:
@@ -785,13 +1074,24 @@ func set_direction(dir: String) -> void:
 	_current_dir = dir
 	if _pending_preview:
 		refresh_all_previews()
-	else:
-		if not _preview_tex.has(dir) or _preview_tex[dir] == null:
-			_render_one(dir)
+		return
+	if _action_id != "":
+		# 动作模式：切方向后该方向立即补齐 6 帧；播放状态保持
+		if _preview_tex.is_empty():
+			for d in DIRS:
+				_render_one(d)
 			_preview.set_images(_preview_tex.duplicate())
-			_preview.set_character(_spec)
+		_ensure_action_dir(dir)
+		_apply_current_frame()
 		_preview.set_direction(dir)
 		_sync_dir_buttons()
+		return
+	if not _preview_tex.has(dir) or _preview_tex[dir] == null:
+		_render_one(dir)
+		_preview.set_images(_preview_tex.duplicate())
+		_preview.set_character(_spec)
+	_preview.set_direction(dir)
+	_sync_dir_buttons()
 
 
 func _on_overlay_toggled(which: String, on: bool, btn: Button) -> void:
@@ -953,17 +1253,46 @@ func load_saved_index(index: int) -> Dictionary:
 	if loaded.is_empty():
 		_set_status("载入失败：保存的档案损坏", true)
 		return _spec
+	var legacy := _is_legacy_r1_spec(loaded)
 	_spec = loaded
 	_seed_edit.text = str(int(_spec.get("seed", 1)))
 	_apply_loaded_spec(true)
-	_set_status("已载入已保存人物「%s」" % String(it.get("name", "人物")), false)
+	if legacy:
+		_set_status("已载入 R1 旧存档「%s」（只读兼容）：参数/槽位/锁定完整保留，外观按 R2 新人体公式重绘；可点左侧【迁移当前 R1 旧档为 R2】再【保存当前】另存为新档" % String(it.get("name", "人物")), false)
+	else:
+		_set_status("已载入已保存人物「%s」" % String(it.get("name", "人物")), false)
 	return _spec
+
+
+func _is_legacy_r1_spec(spec: Dictionary) -> bool:
+	## R2：新存档有 formula_gen=2；R1 旧存档没有这个字段（ruleset_version 仍是 pd-r1-1.0.0，所以按 formula_gen 识别）
+	return not spec.is_empty() and int(spec.get("formula_gen", 1)) < CharacterSpec.FORMULA_GEN
+
+
+func _sync_legacy_button() -> void:
+	if _btn_migrate != null:
+		_btn_migrate.visible = not _spec.is_empty() and _is_legacy_r1_spec(_spec)
+
+
+func migrate_current_from_r1() -> bool:
+	## 把当前载入的 R1 旧档升级为 R2 规则集（不改旧存档文件；用户点【保存当前】后才落盘为新条目）
+	if _spec.is_empty() or not _is_legacy_r1_spec(_spec):
+		return false
+	_spec["formula_gen"] = CharacterSpec.FORMULA_GEN
+	_sync_all(false)
+	refresh_all_previews()
+	_set_status("已迁移为 R2 新档（参数/槽位保留，外观按 R2 新公式显示）；点【保存当前】即可存为新档", false)
+	return true
+
+
+func _on_migrate_pressed() -> void:
+	migrate_current_from_r1()
 
 
 func _on_export_pressed() -> void:
 	var dir := export_static_preview()
 	if dir != "":
-		_set_status("已导出静态预览：%s（4 张 384×576 PNG + preview.png + character_spec.json；R1 不含动画帧/影子）" % dir, false)
+		_set_status("已导出静态预览：%s（4 张 384×576 PNG + preview.png + character_spec.json；动画帧请点【导出动作帧】）" % dir, false)
 
 
 func export_static_preview() -> String:

@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v2.8.0（2026-12-20）· 随机人物工坊 R2：遮挡修复 + 形状化人体公式 + 骨架动作 + 四向行走/动作帧预览与导出
+
+在 v2.7.0 R1 基础上完成 R2；独立第五入口、R1 存档、静态四向预览与静态导出继续兼容，不删旧能力、不改游戏源码与旧 NPC 素材；影子模块留 R3。
+
+- **遮挡与正面杂线修复**：`render/character_renderer.gd` 重写变换栈与绘制层次（发际线平顺拱形、侧视修复、面部阴影）；衣服/裤子/主/次/强调衣料不再穿透到脸部正面，头饰/披发/络腮胡叠加也不盖住脸部中央；发际线 7 个控制点中心最高、向两侧单调下降；无胡须人物下半脸/脸颊/眼周无头发色块；胡须在圆脸妇人/清瘦少年/孩童上只允许 `beard_none`（`library/parts.json` 同步限制）。
+- **形状化人体公式（不只做比例放大）**：
+  - 新增 `formula/face_shapes.gd`：6 套脸型母版（圆/鹅蛋/方/长/心形/菱形），每套 9 个从头顶到下巴的半宽曲线控制点；按 8 个人物母版与额/颧/颌/颏/脸长/头宽参数算 6 套权重并加权混合，再乘参数微调窗，输出主导脸型名。
+  - `formula/face_formula.gd`：正面 15 点 → Catmull-Rom 加密闭合轮廓、侧面轮廓、四套眼型（宽高/外眼角下垂）、眉/鼻/嘴型与嘴角 lift、点鼻线鼻切换、保护矩形。
+  - `formula/body_formula.gd`：姿态链、平滑躯干 `torso_half_at/belly_bump`、扩充骨架（`core` 20 核心点、`all` 60 关节、`secondary` 27 副点，四向视图）；`formula/leg_formula.gd`：曲线大腿/小腿/侧视鞋底，换 `thigh_L`/`shin_L` 部件真实改变轮廓；`character_renderer.gd`：7 种手型（渲染出 ≥5 种不同）与裤管随腿槽缩放、按姿态摆臂/迈步/抬脚。
+- **骨架与动作库**：新增 `motion/pose_library.gd`：7 套动作 × 6 帧 × 4 向（自然站立 `stand`、普通行走 `walk`、受伤跛行 `injured_walk`、捂伤站立 `injured_hold`、背负重物 `carry`、拄拐/扶墙 `cane`、抬手/持物 `raise`）；每帧含根位移、上下颠簸、躯干/头旋转、双臂肩/肘/耸肩、双腿髋/膝/抬脚/外展/踝、手型（松握/握/抬/捂/持）与道具（拐杖）；`cane` 持杖、侧视行走有髋摆与屈膝、正面行走轮流提脚且双臂反相、负重双臂屈肘、捂伤手按腹/胸。姿态全部由确定性函数计算，可复现。
+- **四向动画预览（`ui/paperdoll_preview.gd` + `ui/paperdoll_panel.gd`）**：中栏 row1 在方向按钮后新增【动作】下拉（静态四向 + 7 套动作）、【▶ 播放/⏸ 暂停】、【‹】【›】逐帧与帧号标签（`n/6 · 8fps`，静态显示「静态」）；选动作后中央预览按 4 向 × 6 帧 @8fps 播放，暂停时可逐帧（按钮或点中央大图切下一帧）；切换方向按需补齐该方向 6 帧并保持播放状态；静态模式点播放自动切到普通行走；动作模式下换母版/改参数/换件会按新人物重算动作帧；首次切动作约 0.4–0.6s 渲染缓存，之后逐帧/播放走缓存。
+- **动作帧导出**：新增 `motion/animation_exporter.gd`；顶部栏新增【导出动作帧】按钮（静态下未选动作默认导 `walk`，选动作时导当前动作）。输出到 `build/stage_studio/exports/paperdoll/pd_<archetype>_<hash8>/animation/<action>/`：24 张单帧 PNG（4 向 × 6 帧，192×288 透明底，`scale` 可 1–4 如 384×576）、四向横条精灵表（`sheets/down|up|left|right.png`）、四向总表（`sheets/all_directions.png`）、宣纸底预览（`preview.png`）、Godot `SpriteFrames` 资源（`<action>.tres`，4 个动画各 6 帧 speed=8 loop=true，AtlasTexture 指向对应横条）、可直接实例化的预览场景（`<action>_preview.tscn`，根 `PaperdollActionPreview` + `AnimatedSprite2D` 自动播放 `<action>_down`）、`character_spec.json`、`frames_meta.json`（v2 格式：动作/标签/方向/帧率/帧时长/单格/锚点/scale/超采样/状态指纹/各向 region 清单）；同时提供 `export_all_actions` 一键导出全部 7 动作。
+- **R1 旧档只读兼容与一键迁移**：`spec/character_spec.gd` 新增 `FORMULA_GEN := 2`；`formula_gen` 写入导出 JSON/新存档但不进规范哈希（`state_hash` 与 `RULESET_VERSION="pd-r1-1.0.0"` 保持不变，R1 指纹与旧断言不破）；载入无 `formula_gen` 的 R1 旧档时保留 67 参数/77 槽位只读兼容、按 R2 新公式重绘并提示，左栏出现【迁移当前 R1 旧档为 R2】按钮，迁移只补 `formula_gen=2`，点【保存当前】后落盘（同指纹覆盖旧条目并提示）。
+- **版本与测试（2026-12-20）**：`plugin.cfg` 升 `2.8.0`（`core/paths.gd` 头注释、`workshop_root.gd` 第五页子标题/说明/技术详情同步，`tests/v22_feature_test.gd` 版本断言同步 2.8.0）；`tests/compile_check.gd` 纳入 3 个 R2 新脚本 → **68/0**；新增 R2 测试：`paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **41/0**、`paperdoll_r2_export_test` **75/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **53/0**（EXIT=0，各 9 张真窗截图 + `ui_export_1280|1920/` 的 walk/cane 导出样本）；R1 六套 headless 复跑 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**（输出到 `r2/compat_r1/`，不覆盖 R1 证据）；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0（均 EXIT=0）；`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败仍为既有“队列运行期间主线程最大帧间隔 <1500ms”性能断言，阈值未改、失败日志保留）。R2 报告与日志在 `build/stage_studio/paperdoll_test/r2/` 与 `r2_logs/`，R1 正式证据 `r1/` 未触碰。
+- **如实边界**：R2 仍为二维矢量平涂分件式动画（7 套动作 × 4 向 × 6 帧 @8fps，共 168 个姿态帧组合），不是 3D 模型演算；影子模块、批量抽屉、完整角色包、按帧手工编辑/新增自定义动作曲线留待 R3/后续；不做矢量稿也能用；不改游戏源码与旧 NPC 素材。
+
 ## v2.7.0（2026-12-20）· 随机人物工坊 R1：参数化 2D 人物底模 + 部件库 + 默认区间 + 静态四向导出
 
 新增左侧独立第五入口「随机人物工坊」（`addons/character_studio/paperdoll/`），不并入前四个工坊，不删旧能力、不改游戏源码与旧 NPC 素材。
