@@ -21,7 +21,7 @@ const Ctex := preload("res://addons/character_studio/core/ctex_writer.gd")
 const DEFAULT_OUT_DIR := "res://build/stage_studio/sprite_bake"
 ## Godot 直接 load 的即用产物目录（不能放 build/：build/.gdignore 会阻止 PNG 导入，SpriteFrames 会加载失败）
 const DEFAULT_GODOT_ASSET_ROOT := "res://assets/art/character_studio_bake"
-const SPRINT_VERSION := "2.2.1"
+const SPRINT_VERSION := "2.3.0"
 const MAX_SHEET_EDGE := 8192
 const PIXEL_DIV := 6.0
 

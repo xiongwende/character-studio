@@ -14,6 +14,7 @@ const CsProcessRunner := preload("res://addons/character_studio/core/process_run
 
 const Bridge := preload("res://addons/character_studio/role3d/role_mesh_bridge.gd")
 const BONEDRY_EXE := "res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/bonedry.exe"
+const BONEDRY_CURRENT_EXE := "res://tools/ecosystem/bonedry/current/bonedry.exe"
 const RIG_ROOT := "res://build/stage_studio/rig"
 const SOURCE_ROOT := "res://build/stage_studio/rig_source"
 const DEFAULT_RES := 32
@@ -36,6 +37,11 @@ static func _abs(res_path: String) -> String:
 
 
 static func bonedry_exe_abs() -> String:
+	var env := OS.get_environment("BONEDRY_BIN")
+	if env != "" and FileAccess.file_exists(_abs(env)):
+		return _abs(env)
+	if FileAccess.file_exists(_abs(BONEDRY_CURRENT_EXE)):
+		return _abs(BONEDRY_CURRENT_EXE)
 	return _abs(BONEDRY_EXE)
 
 

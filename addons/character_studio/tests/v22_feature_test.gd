@@ -89,9 +89,9 @@ func _finish() -> void:
 
 func _test_core() -> void:
 	_log("=== 1. core 规范化与工具自检 ===")
-	_check(CsPaths.plugin_version() == "2.2.1", "plugin.cfg 为唯一版本源（读到 2.2.1）", "version=" + CsPaths.plugin_version())
+	_check(CsPaths.plugin_version() == "2.3.0", "plugin.cfg 为唯一版本源（读到 2.3.0）", "version=" + CsPaths.plugin_version())
 	var cfg_txt := FileAccess.get_file_as_string(_abs("res://addons/character_studio/plugin.cfg"))
-	_check(cfg_txt.find("version=\"2.2.1\"") >= 0, "plugin.cfg version=2.2.1")
+	_check(cfg_txt.find("version=\"2.3.0\"") >= 0, "plugin.cfg version=2.3.0")
 
 	# 原子写 / JSON 读写
 	var ap := OUT.path_join("atomic_test.txt")
@@ -265,7 +265,7 @@ func _verify_bake_result(role_id: String, res: Dictionary, tag: String) -> void:
 	if typeof(man_v) == TYPE_DICTIONARY:
 		var man: Dictionary = man_v
 		_check(str(man.get("motion_mode", "")) == "rigged_skeletal_clips" and str(man.get("source", "")) == "rigged_glb", "%s %s manifest 与画面路线一致" % [tag, role_id], "%s / %s" % [str(man.get("source", "")), str(man.get("motion_mode", ""))])
-		_check(int(man.get("schema", 0)) == 2 and str(man.get("generator", "")).contains("CharacterStudio 2.2"), "%s %s manifest schema=2 generator=2.2" % [tag, role_id], str(man.get("generator", "")))
+		_check(int(man.get("schema", 0)) == 2 and str(man.get("generator", "")).contains("CharacterStudio 2.3"), "%s %s manifest schema=2 generator=2.3" % [tag, role_id], str(man.get("generator", "")))
 	# 旧规格产物尺寸
 	_check(_img_size(dir.path_join("down.png")) == Vector2i(1152, 864), "%s %s down.png 1152×864（6列×3行）" % [tag, role_id], str(_img_size(dir.path_join("down.png"))))
 	_check(_img_size(dir.path_join("still.png")) == Vector2i(576, 864), "%s %s still.png 576×864" % [tag, role_id])
@@ -499,7 +499,7 @@ func _test_ui_and_exports() -> void:
 	wr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wr.size = Vector2(1280, 720)
 	await _frames(8)
-	_check(str(wr.get("PLUGIN_VERSION")) == "2.2.1", "workshop_root.PLUGIN_VERSION 运行时读 plugin.cfg = 2.2.1", str(wr.get("PLUGIN_VERSION")))
+	_check(str(wr.get("PLUGIN_VERSION")) == "2.3.0", "workshop_root.PLUGIN_VERSION 运行时读 plugin.cfg = 2.3.0", str(wr.get("PLUGIN_VERSION")))
 	var diag := str(wr.call("get_tool_diag_text"))
 	_check(diag.find("sha=与基线一致") >= 0, "主壳工具自检文本可用")
 

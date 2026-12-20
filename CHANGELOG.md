@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v2.3.0（2026-12-20）· 外部工具自动更新（P0/P1）+ 统一适配器起步（P2）
+
+- **清单 schema 2**：`tools_manifest.json` 升级为 schema 2（保留旧基线/许可/来源字段）：`node` 为 `notify_only`；`sculta` 接 npm `sculta-3d` latest（tgz + shasum）；`hullyeah`、`bonedry` 接 GitHub Release 最新稳定版（zip + `digest` sha256，按资产正则选 Windows 包）；每个工具配置 `install_dir` / `legacy_dirs` / `binary_rel` / 许可 / 冒烟命令；全局 `update` 配置默认模式 `notify`、stable 通道、staging/backup 根目录与 `user://character_studio_tool_updates.json` 状态文件。
+- **P0 `core/tool_manifest.gd`**：`CsToolManifest` 校验 schema 2；版本比较/更新判断；解析 npm latest 与 GitHub Release（拒绝 draft、prerelease、带 `-` 的预发布；按 `asset_pattern` 选资产；解析 `digest`/`size`；npm 解析 `dist.shasum`/`integrity`）。
+- **P1 `core/tool_update_manager.gd`**：检查更新 → 摘要校验 → zip/tgz 解包 → staging 冒烟 → 备份旧版 → 原子替换 → 替换后校验；失败不改当前工具；替换后版本不符自动回滚；`rollback_last` 先冒烟再恢复并清标记；更新模式 `locked`/`notify`/`auto`；只允许 https 白名单域名；缺摘要拒绝自动安装；拒绝路径穿越；体积/文件数上限；状态/历史最多 50 条持久化。
+- **P1 网络与 UI**：`core/tool_update_net.gd`（HTTPRequest 获取 JSON 与下载）；`core/tool_update_dialog.gd`（模式下拉、检查更新、升级所选、回滚上一版、复制诊断、工具表与详情区）；主壳 `workshop_root.gd`【工具自检】改开更新弹窗；旧 `get_tool_diag_text()` / `CsToolLocator.diagnosis_text()` 兼容；弹窗关闭 `wrap_controls` 并去掉 Label 自动换行，避免 Window 最小尺寸反馈把窗口撑高。
+- **路径适配**：`CsToolLocator`、`ScultaBridge.hullyeah_path()/bonedry_path()`、`RoleRigBridge.bonedry_exe_abs()` 优先 `current/` 再回退 legacy；`CsToolLocator` 接受高于旧基线的已升级版本（sha 不再对旧基线判定）；旧目录不删。
+- **P2 统一适配器起步**：`core/tool_runtime.gd`（`CsToolRuntime`）提供 4 工具契约描述与 5 个任务配方入口（`sculta_eval`/`hullyeah_process`/`bonedry_rig`/`smoke_all`/`diagnostics`），委托现有桥；未重写旧桥、未拆大面板。
+- **版本**：`plugin.cfg` 升 `2.3.0`（唯一版本源），`bake3d/sprite_baker.gd` `SPRINT_VERSION` 同步；`tests/v22_feature_test.gd` 版本与 generator 断言同步到 2.3.0。
+- **测试**：新增 `tests/tool_update_test.gd/.tscn`：1280×720 与 1920×1080 均 **98 PASS / 0 FAIL**（EXIT=0），每轮 2 张实窗截图；覆盖真实清单/解析、真实 4 工具自检、真实三工具冒烟、真实联网检查三源最新、fixture 的锁定/摘要不符/缺摘要/白名单/zip-slip/冒烟失败/替换后版本不符自动回滚/zip+tgz 成功升级/备份/回滚/持久化与适配器配方。`compile_check` 34/34；`artpack_dir_test` 66/0（1280×720 复跑）；`v22_feature_test` 144 PASS / 1 FAIL（既有队列帧间隔 <1500ms 性能断言，实测 1561–1646ms，未改阈值；首轮两条旧 generator 版本断言同步后复跑）。
+- **范围声明**：保持现有功能不精简；未做面板 UI 拆分与后台定时自动检查；备份只保留每工具最近一版；外部工具二进制不进发布包。
+- **回归与打包**：主工程 `tools/build-and-test.cmd` **574 通过 / 0 失败 / 0 跳过**（首轮因 `project.godot` 缺 `window/stretch/aspect="keep"`、`window/handheld/orientation=0` 失败 1 条，补回后重跑通过；失败日志保留）；`dist/character-studio-v2.3.0.zip` 311 文件，禁词扫描通过。
+
 ## v2.2.1（2026-12-20）· ArtPack 统一目录（三子页共用一级/二级目录 + 持久化迁移）
 
 - **统一目录侧栏**：`artpack/artpack_panel.gd` 改为左树 + 右三子页 HSplit；资源槽、资源包、提示词库共用一棵「全部目录 → 一级 → 二级 → 资源包」树。启动默认选根节点，提示词库不再被激活包的“未分组 / 示例”筛空；点 l1/l2/pack 三页联动。

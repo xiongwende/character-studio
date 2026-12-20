@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8ws2toolupd1"]
+
+[ext_resource type="Script" path="res://addons/character_studio/tests/tool_update_test.gd" id="1_toolupd"]
+
+[node name="ToolUpdateTest" type="Node"]
+script = ExtResource("1_toolupd")
