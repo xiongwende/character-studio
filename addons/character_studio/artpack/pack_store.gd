@@ -9,7 +9,7 @@ const FORMAT := "guofengpack"
 const SAMPLE_ZIP := "res://addons/character_studio/stage/samples/packs/guofeng_base_v0_1.guofengpack.zip"
 const SAMPLE_DIR := "res://addons/character_studio/artpack/packs/guofeng_base_v0_1"
 const STAGING_ROOT := "res://build/stage_studio/artpack/staging"
-const EXPORT_DIR := "res://build/stage_studio/exports"
+const EXPORT_DIR := "res://build/stage_studio/exports/artpack"
 const MAX_ZIP_FILES := 2000
 const MAX_FILE_BYTES := 200 * 1024 * 1024
 

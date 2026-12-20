@@ -1,0 +1,32 @@
+{
+  "favorite": false,
+  "id": "scene_jiangnan_water_town",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "modern buildings, cars, power lines, photorealism, cluttered composition, unreadable main path, oversaturated neon, text, watermark, logo, fisheye distortion",
+  "negative_zh": "现代建筑，汽车，电线，照片写实，构图杂乱，主街动线不清晰，过饱和霓虹，文字水印，logo，鱼眼畸变",
+  "notes": "场景概念卡用于定气氛和配色；真正可玩的舞台仍以舞台工坊三套预设与实拍为准。",
+  "output": "",
+  "positive_en": "2.5D game stage concept art, {scene}, {time_mood}, view from slightly elevated three-quarter camera, readable central street leading into the scene, layered foreground midground background, {color}, {architecture}, soft volumetric light, painterly guofeng illustration, no people in foreground, cinematic composition",
+  "positive_zh": "2.5D 游戏舞台概念图：{scene}，{time_mood}，略俯视的四分之三视角，中央主街动线清晰通向画面深处，前景中景远景层次分明，{color}，{architecture}，柔和体积光，国风厚涂插画，前景不站人，电影感构图",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "mood_ref",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "aspect": "16:9 横版",
+    "format": "PNG / JPG",
+    "size": "≥1920×1080",
+    "usage": "作为舞台模块摆放与灯光气氛的参考，不直接替换可玩舞台"
+  },
+  "tags": ["场景", "概念图", "江南", "气氛"],
+  "title": "国风江南水镇 · 场景概念图",
+  "type": "场景",
+  "use": "出舞台概念图或气氛参考：白墙黛瓦、溪水石桥、主街动线、晨雾或黄昏。",
+  "variables": {
+    "architecture": {"label": "建筑元素", "default": "白墙黛瓦铺面、木格窗、跨街牌坊、溪边垂柳与石桥"},
+    "color": {"label": "配色", "default": "青绿山水色、暖木褐、灰白墙面、朱砂灯笼点缀"},
+    "scene": {"label": "场景", "default": "江南水镇主街，一侧临溪，铺面错落，远处薄雾青山"},
+    "time_mood": {"label": "时间气氛", "default": "清晨薄雾刚散，檐下灯笼微亮，空气湿润通透"}
+  },
+  "version": "1.0.0"
+}

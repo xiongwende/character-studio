@@ -1,0 +1,33 @@
+{
+  "favorite": false,
+  "id": "char_turnaround_sheet",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "different outfit between views, inconsistent hairstyle, extra limbs, cropped feet, perspective distortion, text, labels, watermark, watermark grid, background clutter, harsh shadow",
+  "negative_zh": "三视图服装不一致，发型漂移，多余肢体，裁切脚部，透视畸变，文字标签，水印，背景杂乱，生硬阴影",
+  "notes": "先把三视图定稿，再以同一角色做行走图，避免各方向衣饰和配色对不上。",
+  "output": "",
+  "positive_en": "character turnaround reference sheet, {subject}, {style}, three full-body views: front view, side view, back view, {outfit}, {color}, T-pose or neutral standing pose, consistent proportions and costume details, {background}, orthographic-like flat layout, clean line hierarchy, production concept art",
+  "positive_zh": "角色三视图设定稿：{subject}，{style}，全身正面、侧面、背面三个视角，{outfit}，{color}，T-pose 或自然站姿，比例与服饰细节一致，{background}，接近正交的平铺构图，清晰层次，制作级概念设定",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "ahe",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "format": "PNG（建议 16:9 或 3:2 横版）",
+    "size": "≥1536×1024",
+    "layout": "正面 / 侧面 / 背面 从左到右等距排列，脚底同一水平线",
+    "usage": "确认设定后可截图作为参考图，再填进角色立绘或行走图卡"
+  },
+  "tags": ["角色", "三视图", "设定稿", "一致性"],
+  "title": "角色三视图设定稿（正 / 侧 / 背）",
+  "type": "角色",
+  "use": "给一个原创角色先定三视图，锁定服装、配色与比例；结果图可登记为参考图，供后续立绘/行走图卡复用。",
+  "variables": {
+    "background": {"label": "背景", "default": "纯浅灰底，无场景杂物"},
+    "color": {"label": "主色", "default": "青绿、米白、朱砂点缀"},
+    "outfit": {"label": "服饰", "default": "交领短襦、百褶裙、布鞋、木簪发髻"},
+    "style": {"label": "风格", "default": "国风 2.5D 厚涂，干净清晰的设定稿线稿加柔和上色"},
+    "subject": {"label": "主体", "default": "江南茶肆少女，十六七岁，身形清瘦，神情温和"}
+  },
+  "version": "1.0.0"
+}

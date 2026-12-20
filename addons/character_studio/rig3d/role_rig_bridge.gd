@@ -3,26 +3,31 @@ extends RefCounted
 class_name RoleRigBridge
 const CsProcessRunner := preload("res://addons/character_studio/core/process_runner.gd")
 ## CharacterStudio v2.2 · 角色真骨骼绑定桥（BoneDry 0.2.0，MIT，独立 CLI 进程调用）
-## 流程：中模 JSON → 临时 GLB（Godot GLTFDocument）→ boneDry 脚本：
+## 流程：中模 JSON（绕 Y +90° 对齐模板朝向）→ 临时 GLB → BoneDry 脚本：
 ##       load() 载入角色网格 → biped_rig("hero", res, mode="cor") 建 20 骨骼人形骨架 →
-##       bind_skin(mesh="p", res, mode="cor") 用 CoR 测地权重把角色网格蒙到骨架上 →
+##       bind_skin(mesh="p", res, mode="cor") 用 CoR 测地权重把角色网格蒙到骨架上 → refine_skin(gate=true) 平滑权重 →
 ##       idle_breathe / walk_cycle / run_cycle 三段程序化骨骼动画 → pack_clips → 导出 `.godot.glb`。
 ## 输出：build/stage_studio/rig/<role>/<role>_rigged.godot.glb（Godot 4 直接加载，含 Skeleton3D + AnimationPlayer + 蒙皮网格）
+## 朝向：源网格朝 +Z，BoneDry 模板朝 +X；绑定前源网格 +90°Y 对齐，烘焙器挂载时 -90°Y 转回朝相机。
 ## 如实边界：骨架是 BoneDry 标准 20 骨骼 biped 模板（不是按角色逐关节手工量骨）；对阿禾/顾婶（std 体型）已实测可用；
 ##           导出的 GLB 同时带一个隐藏用的模板人台网格（*_biped_body），烘焙器渲染时会隐藏它、只留角色网格。
 ## 许可：BoneDry 为 MIT；本文件只调用其独立 exe，不把其源码并入插件。
 
 const Bridge := preload("res://addons/character_studio/role3d/role_mesh_bridge.gd")
-const BONEDRY_EXE := "res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/bonedry.exe"
 const BONEDRY_CURRENT_EXE := "res://tools/ecosystem/bonedry/current/bonedry.exe"
+const BONEDRY_EXE := BONEDRY_CURRENT_EXE
 const RIG_ROOT := "res://build/stage_studio/rig"
-const SOURCE_ROOT := "res://build/stage_studio/rig_source"
+const SOURCE_ROOT := "res://build/stage_studio/import/rig_source"
 const DEFAULT_RES := 32
 const DEFAULT_MODE := "cor"
+## 角色中模朝 +Z（面向相机），而 BoneDry 标准 biped 模板朝 +X（左右髋在 ±Z）。
+## 绑定前把源网格绕 Y 轴 +90° 对齐到模板朝向，否则左右腿骨会落在角色的前后而不是左右，步态会扭成蛇形。
+const SOURCE_ALIGN_DEG := 90.0
+const RIG_AXIS_FIX := "y90_v1"
 
 const RIG_SCRIPT_TEMPLATE := """# CharacterStudio v2.2 · 由插件生成的 BoneDry 绑定脚本（自动生成，可复现）
 p = load()
-rig = biped_rig("hero", res=__RES__, mode="__MODE__") | bind_skin(mesh="p", res=__RES__, mode="__MODE__")
+rig = biped_rig("hero", res=__RES__, mode="__MODE__") | bind_skin(mesh="p", res=__RES__, mode="__MODE__") | refine_skin(gate=true)
 idle = rig | animate(name="idle", duration=1.0, fps=24, loop=true) | idle_breathe()
 walk = rig | animate(name="walk", duration=0.75, fps=24, loop=true) | walk_cycle()
 run = rig | animate(name="run", duration=0.5, fps=24, loop=true) | run_cycle()
@@ -75,7 +80,34 @@ static func _sha256_file(abs_f: String) -> String:
 	return ctx.finish().hex_encode()
 
 
+static func _rotate_mesh_y(mesh: ArrayMesh, deg: float) -> ArrayMesh:
+	var basis := Basis(Vector3.UP, deg_to_rad(deg))
+	var out := ArrayMesh.new()
+	out.resource_name = mesh.resource_name
+	for si in range(mesh.get_surface_count()):
+		var arrays: Array = mesh.surface_get_arrays(si)
+		var src_v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var rv := PackedVector3Array()
+		rv.resize(src_v.size())
+		for i in range(src_v.size()):
+			rv[i] = basis * src_v[i]
+		arrays[Mesh.ARRAY_VERTEX] = rv
+		if arrays[Mesh.ARRAY_NORMAL] != null:
+			var src_n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var rn := PackedVector3Array()
+			rn.resize(src_n.size())
+			for i in range(src_n.size()):
+				rn[i] = (basis * src_n[i]).normalized()
+			arrays[Mesh.ARRAY_NORMAL] = rn
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mat := mesh.surface_get_material(si)
+		if mat != null:
+			out.surface_set_material(si, mat)
+	return out
+
+
 ## 把中模 JSON（ArrayMesh buckets）导出成 glTF 2.0 二进制 GLB，供 BoneDry 绑定。
+## 关键：绕 Y +90° 对齐 BoneDry biped 模板的 +X 朝向（角色本来朝 +Z）。
 ## 返回 {ok, error, path(res), abs, bytes, sha256, tris, height}
 static func export_role_glb(role_id: String, json_path: String = "", out_res: String = "") -> Dictionary:
 	if json_path == "":
@@ -85,7 +117,7 @@ static func export_role_glb(role_id: String, json_path: String = "", out_res: St
 	var built: Dictionary = Bridge.build_from_file(json_path)
 	if not bool(built.get("ok", false)):
 		return {"ok": false, "error": str(built.get("error", "构建中模网格失败"))}
-	var mesh: ArrayMesh = built["mesh"]
+	var mesh: ArrayMesh = _rotate_mesh_y(built["mesh"] as ArrayMesh, SOURCE_ALIGN_DEG)
 	if out_res == "":
 		out_res = SOURCE_ROOT.path_join("%s.glb" % role_id)
 	var abs_out := _abs(out_res)
@@ -194,7 +226,10 @@ static func finish_role_rig(prep: Dictionary, run_res: Dictionary) -> Dictionary
 		"generator": "CharacterStudio 2.2 · RoleRigBridge（BoneDry %s 独立 CLI）" % ver_text,
 		"role": role_id,
 		"date": Time.get_datetime_string_from_system(),
-		"rig_method": "BoneDry biped_rig(20 bones) + bind_skin(mode=%s, res=%d) + idle_breathe/walk_cycle/run_cycle + pack_clips" % [mode, res],
+		"rig_method": "BoneDry biped_rig(20 bones) + bind_skin(mode=%s, res=%d) + refine_skin(gate=true) + idle_breathe/walk_cycle/run_cycle + pack_clips" % [mode, res],
+		"source_align": RIG_AXIS_FIX,
+		"source_align_deg": SOURCE_ALIGN_DEG,
+		"source_align_note": "源网格已绕 Y +90° 对齐 BoneDry 模板 +X 朝向；烘焙器挂载时绕 Y -90° 转回朝相机。旧绑定无此字段，会自动重绑。",
 		"skinning_mode": mode,
 		"bind_resolution": res,
 		"source_mesh_json": str(src["source_json"]),
@@ -337,6 +372,25 @@ static func rematerialize_from_json(role_id: String, inst: Node) -> Dictionary:
 		return {"ok": false, "error": "分桶重建顶点数未对齐（%d/%d）" % [off, total_src]}
 	target.mesh = new_mesh
 	return {"ok": true, "surfaces": made, "verts": total_src, "error": ""}
+
+
+static func is_current_rig(role_id: String) -> bool:
+	if not FileAccess.file_exists(_abs(rigged_glb_res(role_id))):
+		return false
+	var m := read_manifest(role_id)
+	return str(m.get("source_align", "")) == RIG_AXIS_FIX
+
+
+## 旧绑定没有朝向修正标记时自动重绑一次（约 0.5–1 秒）；返回 {ok, rebuilt, error}
+static func ensure_current_rig(role_id: String, opts: Dictionary = {}) -> Dictionary:
+	if is_current_rig(role_id):
+		return {"ok": true, "rebuilt": false, "error": ""}
+	if not is_available():
+		return {"ok": false, "rebuilt": false, "error": "BoneDry 未安装，无法重绑角色 %s；请把角色朝向修正后重新绑定" % role_id}
+	var r := build_role_rig(role_id, opts)
+	if not bool(r.get("ok", false)):
+		return {"ok": false, "rebuilt": true, "error": str(r.get("error", "重绑失败"))}
+	return {"ok": true, "rebuilt": true, "error": ""}
 
 
 static func read_manifest(role_id: String) -> Dictionary:

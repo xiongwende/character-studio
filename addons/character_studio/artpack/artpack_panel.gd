@@ -9,15 +9,19 @@ class_name ArtPackPanel
 
 signal status_message(text: String, is_error: bool)
 signal assets_changed()
+## T5：请求打开 AI 生成窗口（context 为当前提示词卡/槽位上下文）
+signal ai_generate_requested(context: Dictionary)
 
 const Validate := preload("res://addons/character_studio/artpack/asset_validate.gd")
 const Prompts := preload("res://addons/character_studio/artpack/prompt_store.gd")
+const Workbench := preload("res://addons/character_studio/artpack/prompt_workbench.gd")
+const AiBackfill := preload("res://addons/character_studio/ai/ai_backfill.gd")
 const Packs := preload("res://addons/character_studio/artpack/pack_store.gd")
 const Library := preload("res://addons/character_studio/artpack/library_store.gd")
 const TilePreviewScript := preload("res://addons/character_studio/artpack/tile_preview.gd")
 
 const PACK_CURRENT_DIR := "res://build/stage_studio/artpack/current_pack"
-const PROMPT_EXPORT_DIR := "res://build/stage_studio/exports"
+const PROMPT_EXPORT_DIR := "res://build/stage_studio/exports/prompts"
 const SUBTABS: Array[String] = ["资源槽", "资源包", "提示词库"]
 
 var _subtab_bar: HBoxContainer
@@ -103,9 +107,39 @@ var _pv_pos_zh: TextEdit
 var _pv_pos_en: TextEdit
 var _pv_neg_zh: TextEdit
 var _pv_neg_en: TextEdit
+const PROMPT_VIEWS: Array = [["use", "使用"], ["edit", "编辑"], ["assemble", "拼装"], ["result", "结果回填"]]
+
 var _thumb_ref: TextureRect
 var _thumb_result: TextureRect
 var _prompt_status: Label
+# T4 提示词工作台
+var _wb: Dictionary = {}
+var _wb_path := Workbench.DATA_PATH
+var _prompt_view_id := "use"
+var _prompt_view_buttons: Dictionary = {}
+var _prompt_view_hosts: Dictionary = {}
+var _prompt_use_inner: VBoxContainer
+var _prompt_use_info: Label
+var _prompt_slot_status: Label
+var _prompt_recent_check: CheckBox
+var _pv_col: VBoxContainer
+var _last_copied_prompt := ""
+var _asm_blocks: Array = []
+var _asm_lang := "en"
+var _asm_list: ItemList
+var _asm_preview: TextEdit
+var _asm_title_edit: LineEdit
+var _asm_saved_opt: OptionButton
+var _asm_lang_btn: Button
+var _asm_count_label: Label
+var _prompt_result_list: ItemList
+var _prompt_result_note: LineEdit
+var _prompt_result_slot_label: Label
+var _prompt_result_meta: Label
+var _prompt_result_chain_label: Label
+var _result_ref_thumb: TextureRect
+var _result_result_thumb: TextureRect
+var _prompt_result_selected := 0
 
 
 func _ready() -> void:
@@ -113,6 +147,7 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_slot_catalog = Validate.slots_catalog()
+	_wb = Workbench.load_state(_wb_path)
 	_build_ui()
 	_build_file_dialog()
 	# 先读提示词卡（目录树计数要用），再恢复资源包库并选中激活包，最后刷新列表
@@ -443,6 +478,11 @@ func _build_slots_page() -> Control:
 	b_import.text = "选择 PNG / GLB 替换当前槽位…"
 	b_import.pressed.connect(func(): _open_fd("slot_import"))
 	btns.add_child(b_import)
+	var b_ai := Button.new()
+	b_ai.text = "用 AI 生成当前槽位图…"
+	b_ai.tooltip_text = "打开 AI 通用接口：文生图/图生图/提示词润色 → 结果回填到提示词卡或写入当前槽位（可选，不接也能手动导入）"
+	b_ai.pressed.connect(func(): request_ai_generate("slot"))
+	btns.add_child(b_ai)
 	var b_check := Button.new()
 	b_check.text = "重新校验当前文件"
 	b_check.pressed.connect(func():
@@ -1435,13 +1475,36 @@ func _import_pack_from(path: String) -> Dictionary:
 func _build_prompt_page() -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 4)
+	# T4 顶部四视图切换条
+	var view_bar := HBoxContainer.new()
+	view_bar.add_theme_constant_override("separation", 6)
+	page.add_child(view_bar)
+	var vt := Label.new()
+	vt.text = "提示词工作台"
+	vt.add_theme_font_size_override("font_size", 15)
+	vt.add_theme_color_override("font_color", Color("#e8c46a"))
+	view_bar.add_child(vt)
+	_prompt_view_buttons.clear()
+	for pair in PROMPT_VIEWS:
+		var vid := str(pair[0])
+		var vb := Button.new()
+		vb.text = str(pair[1])
+		vb.toggle_mode = true
+		vb.custom_minimum_size = Vector2(82, 32)
+		vb.pressed.connect(func(): _set_prompt_view(vid))
+		view_bar.add_child(vb)
+		_prompt_view_buttons[vid] = vb
+	var vhint := _mk_wrap_label("左侧选卡 → 填变量 → 复制提示词；出图后在「结果回填」登记，可一键写入资源槽。", 500)
+	vhint.add_theme_font_size_override("font_size", 11)
+	vhint.modulate = Color(1, 1, 1, 0.7)
+	view_bar.add_child(vhint)
 	var main_split := HSplitContainer.new()
 	main_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(main_split)
 
 	# 左：筛选 + 列表
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(270, 0)
+	left.custom_minimum_size = Vector2(330, 0)
 	left.add_theme_constant_override("separation", 4)
 	main_split.add_child(left)
 	left.add_child(_mk_subtitle("提示词库 · 国风 2.5D 配方卡"))
@@ -1453,21 +1516,26 @@ func _build_prompt_page() -> Control:
 	var filt := HBoxContainer.new()
 	filt.add_child(_mk_label("类型"))
 	_prompt_type_opt = OptionButton.new()
-	_prompt_type_opt.custom_minimum_size = Vector2(94, 0)
+	_prompt_type_opt.custom_minimum_size = Vector2(84, 0)
 	_prompt_type_opt.item_selected.connect(func(_i: int): _refresh_prompt_list())
 	filt.add_child(_prompt_type_opt)
 	_prompt_fav_check = CheckBox.new()
 	_prompt_fav_check.text = "收藏"
 	_prompt_fav_check.toggled.connect(func(_on: bool): _refresh_prompt_list())
 	filt.add_child(_prompt_fav_check)
+	_prompt_recent_check = CheckBox.new()
+	_prompt_recent_check.text = "最近"
+	_prompt_recent_check.tooltip_text = "只显示最近打开/复制过的配方卡"
+	_prompt_recent_check.toggled.connect(func(_on: bool): _refresh_prompt_list())
+	filt.add_child(_prompt_recent_check)
 	left.add_child(filt)
 	_prompt_keyword_edit = LineEdit.new()
-	_prompt_keyword_edit.placeholder_text = "按标题 / 标签 / 用途关键词筛选…"
+	_prompt_keyword_edit.placeholder_text = "全文搜标题 / 标签 / 槽位 / 中英文提示词…"
 	_prompt_keyword_edit.text_changed.connect(func(_t: String): _refresh_prompt_list())
 	left.add_child(_prompt_keyword_edit)
 	_prompt_list = ItemList.new()
 	_prompt_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_prompt_list.custom_minimum_size = Vector2(260, 420)
+	_prompt_list.custom_minimum_size = Vector2(320, 360)
 	_prompt_list.item_selected.connect(_on_prompt_selected)
 	left.add_child(_prompt_list)
 	var lbtns := HBoxContainer.new()
@@ -1569,6 +1637,7 @@ func _build_prompt_page() -> Control:
 	edit.get_child(edit.get_child_count() - 1).modulate = Color(1, 1, 1, 0.65)
 
 	var pv_col := VBoxContainer.new()
+	_pv_col = pv_col
 	pv_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pv_col.add_theme_constant_override("separation", 4)
 	right_split.add_child(pv_col)
@@ -1589,6 +1658,8 @@ func _build_prompt_page() -> Control:
 	cbtns.add_theme_constant_override("h_separation", 6)
 	cbtns.add_theme_constant_override("v_separation", 3)
 	pv_col.add_child(cbtns)
+	_cbtns_add(cbtns, "复制完整英文（正+负）", func(): _copy_full_prompt("en"))
+	_cbtns_add(cbtns, "复制完整中文（正+负）", func(): _copy_full_prompt("zh"))
 	_cbtns_add(cbtns, "复制中文正向", func(): _copy_rendered("positive_zh", "中文正向提示词"))
 	_cbtns_add(cbtns, "复制英文正向", func(): _copy_rendered("positive_en", "英文正向提示词"))
 	_cbtns_add(cbtns, "复制中文负向", func(): _copy_rendered("negative_zh", "中文负向提示词"))
@@ -1621,7 +1692,194 @@ func _build_prompt_page() -> Control:
 	_prompt_status = _mk_wrap_label("", 0)
 	_prompt_status.add_theme_font_size_override("font_size", 12)
 	pv_col.add_child(_prompt_status)
+	# T4：把原编辑列 + 预览列拆进「使用 / 编辑 / 拼装 / 结果回填」四视图工作台
+	right_split.remove_child(edit_col)
+	right_split.remove_child(pv_col)
+	main_split.remove_child(right_split)
+	right_split.queue_free()
+	var workspace := VBoxContainer.new()
+	workspace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	workspace.add_theme_constant_override("separation", 4)
+	main_split.add_child(workspace)
+
+	var use_view := VBoxContainer.new()
+	use_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	workspace.add_child(use_view)
+	_prompt_view_hosts["use"] = use_view
+	var use_scroll := ScrollContainer.new()
+	use_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	use_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	use_view.add_child(use_scroll)
+	_prompt_use_inner = VBoxContainer.new()
+	_prompt_use_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prompt_use_inner.add_theme_constant_override("separation", 4)
+	use_scroll.add_child(_prompt_use_inner)
+	_prompt_use_info = _mk_wrap_label("未选中配方卡", 540)
+	_prompt_use_info.add_theme_font_size_override("font_size", 13)
+	_prompt_use_inner.add_child(_prompt_use_info)
+	_prompt_slot_status = _mk_wrap_label("", 540)
+	_prompt_slot_status.add_theme_font_size_override("font_size", 12)
+	_prompt_use_inner.add_child(_prompt_slot_status)
+	var use_tools := HBoxContainer.new()
+	use_tools.add_theme_constant_override("separation", 6)
+	_prompt_use_inner.add_child(use_tools)
+	_cbtns_add(use_tools, "用 AI 生成…", func(): request_ai_generate("card"))
+	_cbtns_add(use_tools, "选择结果图并回填…", func(): _open_fd("prompt_result_add"))
+	_cbtns_add(use_tools, "选中结果图写入槽位", _on_write_result_to_slot)
+	_cbtns_add(use_tools, "打开拼装台", func(): _set_prompt_view("assemble"))
+	_cbtns_add(use_tools, "打开结果回填", func(): _set_prompt_view("result"))
+	_cbtns_add(use_tools, "查看目标槽位", _on_goto_target_slot)
+	_cbtns_add(use_tools, "当前卡 Markdown…", func(): _open_fd("prompt_card_md"))
+	_cbtns_add(use_tools, "当前卡 JSON…", func(): _open_fd("prompt_card_json"))
+	_prompt_use_inner.add_child(pv_col)
+
+	var edit_view := HBoxContainer.new()
+	edit_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	edit_view.add_theme_constant_override("separation", 4)
+	workspace.add_child(edit_view)
+	_prompt_view_hosts["edit"] = edit_view
+	edit_view.add_child(edit_col)
+
+	_build_prompt_assemble_view(workspace)
+	_build_prompt_result_view(workspace)
+	_set_prompt_view("use")
 	return page
+
+
+func _build_prompt_assemble_view(workspace: VBoxContainer) -> void:
+	var view := VBoxContainer.new()
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.add_theme_constant_override("separation", 4)
+	workspace.add_child(view)
+	_prompt_view_hosts["assemble"] = view
+	view.add_child(_mk_wrap_label("拼装台：把多张配方卡按顺序拼成一段完整提示词。每块使用添加时「使用」视图里已填的变量值快照；换卡只需在左侧点另一张卡再点「加入当前卡」。", 620))
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 6)
+	view.add_child(top_row)
+	_cbtns_add(top_row, "＋ 加入当前卡", _on_assembly_add_current)
+	_asm_title_edit = LineEdit.new()
+	_asm_title_edit.placeholder_text = "方案名称（可选）"
+	_asm_title_edit.custom_minimum_size = Vector2(150, 0)
+	_asm_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(_asm_title_edit)
+	_cbtns_add(top_row, "保存方案", _on_assembly_save)
+	_asm_lang_btn = Button.new()
+	_asm_lang_btn.text = "预览：English"
+	_asm_lang_btn.pressed.connect(_on_assembly_toggle_lang)
+	top_row.add_child(_asm_lang_btn)
+	_cbtns_add(top_row, "复制完整拼装", _on_assembly_copy)
+	_cbtns_add(top_row, "清空", _on_assembly_clear)
+	var saved_row := HBoxContainer.new()
+	saved_row.add_theme_constant_override("separation", 6)
+	view.add_child(saved_row)
+	saved_row.add_child(_mk_label("已存方案"))
+	_asm_saved_opt = OptionButton.new()
+	_asm_saved_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	saved_row.add_child(_asm_saved_opt)
+	_cbtns_add(saved_row, "载入", _on_assembly_load_selected)
+	_cbtns_add(saved_row, "删除方案", _on_assembly_delete_selected)
+	var split := HSplitContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.add_child(split)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(300, 0)
+	left.add_theme_constant_override("separation", 4)
+	split.add_child(left)
+	left.add_child(_mk_label("拼装块（按列表从上到下拼接）"))
+	_asm_list = ItemList.new()
+	_asm_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_asm_list.custom_minimum_size = Vector2(280, 320)
+	left.add_child(_asm_list)
+	var btm := HBoxContainer.new()
+	btm.add_theme_constant_override("separation", 6)
+	left.add_child(btm)
+	_cbtns_add(btm, "上移", func(): _on_assembly_move(-1))
+	_cbtns_add(btm, "下移", func(): _on_assembly_move(1))
+	_cbtns_add(btm, "移除选中块", _on_assembly_remove)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 4)
+	split.add_child(right)
+	right.add_child(_mk_label("拼装结果预览（实时）"))
+	_asm_preview = TextEdit.new()
+	_asm_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_asm_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_asm_preview.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_asm_preview.editable = false
+	_asm_preview.add_theme_font_size_override("font_size", 12)
+	right.add_child(_asm_preview)
+	_asm_count_label = _mk_wrap_label("拼装台为空：先在左侧选一张卡，再点「＋ 加入当前卡」。", 360)
+	_asm_count_label.add_theme_font_size_override("font_size", 11)
+	_asm_count_label.modulate = Color(1, 1, 1, 0.7)
+	right.add_child(_asm_count_label)
+	_refresh_assembly_ui()
+
+
+func _build_prompt_result_view(workspace: VBoxContainer) -> void:
+	var view := HBoxContainer.new()
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.add_theme_constant_override("separation", 8)
+	workspace.add_child(view)
+	_prompt_view_hosts["result"] = view
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(370, 0)
+	left.add_theme_constant_override("separation", 4)
+	view.add_child(left)
+	left.add_child(_mk_subtitle("结果回填 · 当前卡生成记录"))
+	left.add_child(_mk_wrap_label("每张卡可挂多张结果图；保留「卡 → 图 → 资源槽」来源链。", 350))
+	_prompt_result_list = ItemList.new()
+	_prompt_result_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_prompt_result_list.custom_minimum_size = Vector2(350, 260)
+	_prompt_result_list.item_selected.connect(_on_result_selected)
+	left.add_child(_prompt_result_list)
+	_prompt_result_note = LineEdit.new()
+	_prompt_result_note.placeholder_text = "备注（可选：用了哪个模型 / 哪版变量）"
+	left.add_child(_prompt_result_note)
+	var rbtns := HBoxContainer.new()
+	rbtns.add_theme_constant_override("separation", 6)
+	left.add_child(rbtns)
+	_cbtns_add(rbtns, "选择结果图并回填…", func(): _open_fd("prompt_result_add"))
+	_cbtns_add(rbtns, "删除记录", _on_result_delete)
+	_prompt_result_slot_label = _mk_wrap_label("", 350)
+	_prompt_result_slot_label.add_theme_font_size_override("font_size", 12)
+	left.add_child(_prompt_result_slot_label)
+	var b_write := Button.new()
+	b_write.text = "把选中结果图写入资源槽"
+	b_write.pressed.connect(_on_write_result_to_slot)
+	left.add_child(b_write)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 4)
+	view.add_child(right)
+	right.add_child(_mk_subtitle("参考图 / 结果图对照与来源链"))
+	var thumbs := HBoxContainer.new()
+	thumbs.add_theme_constant_override("separation", 10)
+	right.add_child(thumbs)
+	var c1 := VBoxContainer.new()
+	c1.add_child(_mk_label("参考图"))
+	_result_ref_thumb = TextureRect.new()
+	_result_ref_thumb.custom_minimum_size = Vector2(220, 150)
+	_result_ref_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_result_ref_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c1.add_child(_result_ref_thumb)
+	thumbs.add_child(c1)
+	var c2 := VBoxContainer.new()
+	c2.add_child(_mk_label("结果图"))
+	_result_result_thumb = TextureRect.new()
+	_result_result_thumb.custom_minimum_size = Vector2(220, 150)
+	_result_result_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_result_result_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	c2.add_child(_result_result_thumb)
+	thumbs.add_child(c2)
+	_prompt_result_meta = _mk_wrap_label("还没有结果图记录。点左侧「选择结果图并回填…」登记第一张。", 480)
+	right.add_child(_prompt_result_meta)
+	_prompt_result_chain_label = _mk_wrap_label("", 480)
+	_prompt_result_chain_label.add_theme_color_override("font_color", Color("#d8c08a"))
+	right.add_child(_prompt_result_chain_label)
 
 
 func _add_edit_field(grid: GridContainer, label: String, width: float) -> LineEdit:
@@ -1678,14 +1936,16 @@ func _refresh_prompt_list(select_id: String = "") -> void:
 	if _prompt_type_opt != null and _prompt_type_opt.selected >= 0:
 		tf = _prompt_type_opt.get_item_text(_prompt_type_opt.selected)
 	var fpair := _prompt_folder_scope()
-	_filtered = Prompts.filter_cards(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1])
+	var recent_only := _prompt_recent_check != null and _prompt_recent_check.button_pressed
+	_filtered = Workbench.filter_cards_adv(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1], "", recent_only, _wb)
 	_prompt_list.clear()
 	var want_id := select_id if select_id != "" else str(_current_card.get("id", ""))
 	var sel := -1
 	for i in range(_filtered.size()):
 		var c: Dictionary = _filtered[i]
 		var star: String = "★ " if bool(c.get("favorite", false)) else ""
-		_prompt_list.add_item("%s%s [%s] · %s/%s" % [star, str(c.get("title", "")), str(c.get("type", "")), str(c.get("folder1", "未分组")), str(c.get("folder2", "默认"))])
+		var recent_mark: String = "◷ " if Workbench.is_recent(_wb, str(c.get("id", ""))) else ""
+		_prompt_list.add_item("%s%s%s [%s] · %s/%s" % [recent_mark, star, str(c.get("title", "")), str(c.get("type", "")), str(c.get("folder1", "未分组")), str(c.get("folder2", "默认"))])
 		_prompt_list.set_item_tooltip(i, "%s · 槽位 %s\n目录：%s / %s\n%s" % [str(c.get("id", "")), str(c.get("slot", "")), str(c.get("folder1", "未分组")), str(c.get("folder2", "默认")), str(c.get("use", ""))])
 		if str(c.get("id", "")) == want_id:
 			sel = i
@@ -1699,15 +1959,32 @@ func _refresh_prompt_list(select_id: String = "") -> void:
 		_current_card = {}
 		_set_preview_texts("", "", "", "")
 		_clear_vars_form()
+		_thumb_ref.texture = null
+		_thumb_result.texture = null
+		_refresh_use_info()
+		_refresh_result_ui()
 	_update_directory_context()
 
 
 func _on_prompt_selected(index: int) -> void:
 	if index >= 0 and index < _filtered.size():
-		_load_card_into_editor(_filtered[index])
+		var c: Dictionary = _filtered[index]
+		_save_current_values_to_wb()
+		Workbench.touch_recent(_wb, str(c.get("id", "")))
+		_persist_wb()
+		_load_card_into_editor(c)
+		_refresh_prompt_list(str(c.get("id", "")))
 
 
 func _load_card_into_editor(card: Dictionary) -> void:
+	var new_id := str(card.get("id", ""))
+	var old_id := str(_current_card.get("id", ""))
+	if old_id != "" and old_id != new_id and not _loading_prompt:
+		_save_current_values_to_wb()
+		Workbench.touch_recent(_wb, new_id)
+		_persist_wb()
+	elif new_id != "" and not Workbench.is_recent(_wb, new_id):
+		Workbench.touch_recent(_wb, new_id)
 	_current_card = card.duplicate(true)
 	_loading_prompt = true
 	_f_id.text = str(card.get("id", ""))
@@ -1730,10 +2007,15 @@ func _load_card_into_editor(card: Dictionary) -> void:
 	_f_ref.text = str(card.get("ref_image", ""))
 	_f_result.text = str(card.get("result_image", ""))
 	_loading_prompt = false
-	_rebuild_vars_form(card)
+	_rebuild_vars_form(_current_card)
+	_loading_prompt = true
 	_update_prompt_preview()
+	_loading_prompt = false
 	_thumb_ref.texture = _load_raw_texture(str(card.get("ref_image", "")))
 	_thumb_result.texture = _load_raw_texture(str(card.get("result_image", "")))
+	_prompt_result_selected = 0
+	_refresh_result_ui()
+	_refresh_use_info()
 
 
 func _clear_vars_form() -> void:
@@ -1746,20 +2028,28 @@ func _clear_vars_form() -> void:
 func _rebuild_vars_form(card: Dictionary) -> void:
 	_clear_vars_form()
 	var vars: Dictionary = card.get("variables", {})
+	var stored := Workbench.card_values(card, _wb)
 	for k in vars.keys():
-		var vd: Variant = vars[k]
-		var lb := str(vd.get("label", k)) if typeof(vd) == TYPE_DICTIONARY else str(k)
-		var dv := str(vd.get("default", "")) if typeof(vd) == TYPE_DICTIONARY else str(vd)
-		var vl := _mk_label("{%s} %s" % [str(k), lb])
+		var key_cap := str(k)
+		var vd: Variant = vars[key_cap]
+		var lb := str(vd.get("label", key_cap)) if typeof(vd) == TYPE_DICTIONARY else key_cap
+		var vl := _mk_label("{%s} %s" % [key_cap, lb])
 		vl.custom_minimum_size = Vector2(150, 0)
 		_vars_form.add_child(vl)
 		var le := LineEdit.new()
-		le.text = dv
+		le.text = str(stored.get(key_cap, ""))
 		le.custom_minimum_size = Vector2(200, 0)
 		le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		le.text_changed.connect(func(_t: String): _update_prompt_preview())
+		le.text_changed.connect(func(t: String): _on_var_changed(key_cap, t))
 		_vars_form.add_child(le)
-		_var_edits[str(k)] = le
+		_var_edits[key_cap] = le
+
+
+func _on_var_changed(key: String, text: String) -> void:
+	if _loading_prompt or _current_card.is_empty():
+		return
+	Workbench.save_card_values(_wb, str(_current_card.get("id", "")), _collect_var_values())
+	_update_prompt_preview()
 
 
 func _collect_var_values() -> Dictionary:
@@ -1828,10 +2118,12 @@ func _on_card_field_edited() -> void:
 func _update_prompt_preview() -> void:
 	var c := _current_card
 	if c.is_empty():
+		_refresh_use_info()
 		return
 	var vals := _collect_var_values()
 	var rendered := Prompts.render_card(c, vals)
 	_set_preview_texts(str(rendered["positive_zh"]), str(rendered["positive_en"]), str(rendered["negative_zh"]), str(rendered["negative_en"]))
+	_refresh_use_info()
 
 
 func _set_preview_texts(zh: String, en: String, nzh: String, nen: String) -> void:
@@ -1846,10 +2138,431 @@ func _copy_rendered(field: String, label: String) -> void:
 	if _current_card.is_empty():
 		_emit_status("没有选中的配方卡", true)
 		return
-	var rendered := Prompts.render_card(_current_card, _collect_var_values())
+	var vals := _collect_var_values()
+	Workbench.save_card_values(_wb, str(_current_card.get("id", "")), vals)
+	Workbench.touch_recent(_wb, str(_current_card.get("id", "")))
+	_persist_wb()
+	var rendered := Prompts.render_card(_current_card, vals)
 	var txt := str(rendered.get(field, ""))
 	DisplayServer.clipboard_set(txt)
+	_last_copied_prompt = txt
+	if _prompt_list != null and _prompt_recent_check != null and _prompt_recent_check.button_pressed:
+		_refresh_prompt_list(str(_current_card.get("id", "")))
 	_emit_status("已复制%s（%d 字符）到剪贴板" % [label, txt.length()], false)
+
+
+func _copy_full_prompt(lang: String = "en") -> String:
+	if _current_card.is_empty():
+		_emit_status("没有选中的配方卡", true)
+		return ""
+	var vals := _collect_var_values()
+	Workbench.save_card_values(_wb, str(_current_card.get("id", "")), vals)
+	Workbench.touch_recent(_wb, str(_current_card.get("id", "")))
+	_persist_wb()
+	var txt: String = Workbench.copy_text_full(_current_card, vals, lang)
+	DisplayServer.clipboard_set(txt)
+	_last_copied_prompt = txt
+	_refresh_use_info()
+	_emit_status("已复制完整%s提示词（正向+负向，共 %d 字符）到剪贴板" % ["英文" if lang == "en" else "中文", txt.length()], false)
+	return txt
+
+
+# ── T4 提示词工作台：变量/最近/视图/结果/拼装辅助 ─────────────────
+
+func _save_current_values_to_wb() -> void:
+	if _current_card.is_empty():
+		return
+	var cid := str(_current_card.get("id", ""))
+	if cid == "":
+		return
+	Workbench.save_card_values(_wb, cid, _collect_var_values())
+
+
+func _persist_wb() -> Dictionary:
+	var res: Dictionary = Workbench.save_state(_wb, _wb_path)
+	if not bool(res.get("ok", false)):
+		_emit_status("提示词工作台状态保存失败：%s" % str(res.get("error", "")), true)
+	return res
+
+
+func _slot_status_text(slot_key: String) -> String:
+	if slot_key.strip_edges() == "":
+		return "目标槽位：未指定（写入前请在资源槽页选一个槽位）"
+	for s in _slot_catalog:
+		if str(s.get("key", "")) == slot_key:
+			var st: Dictionary = Validate.slot_state(s)
+			var tail := "（已替换，可继续覆盖）" if bool(st.get("replaced", false)) else "（当前兜底/未占用，适合写入）"
+			return "目标槽位：%s · %s（%s）— %s%s" % [str(s.get("label", "")), slot_key, str(s.get("kind", "")), str(st.get("state", "")), tail]
+	return "目标槽位：%s（不在资源槽目录中；写入前请在资源槽页手动选槽）" % slot_key
+
+
+func _refresh_use_info() -> void:
+	if _prompt_use_info == null:
+		return
+	if _current_card.is_empty():
+		_prompt_use_info.text = "未选中配方卡：在左侧列表点一张卡，填好变量后点「复制完整英文（正+负）」。"
+		if _prompt_slot_status != null:
+			_prompt_slot_status.text = ""
+		return
+	var tags := "、".join(_current_card.get("tags", []))
+	_prompt_use_info.text = "《%s》 · %s ｜ 目录：%s / %s\n用途：%s\n标签：%s" % [
+		str(_current_card.get("title", "")), str(_current_card.get("type", "")),
+		str(_current_card.get("folder1", "未分组")), str(_current_card.get("folder2", "默认")),
+		str(_current_card.get("use", "")), tags,
+	]
+	if _prompt_slot_status != null:
+		var sk := str(_current_card.get("slot", ""))
+		var stxt := _slot_status_text(sk)
+		_prompt_slot_status.text = stxt
+		_prompt_slot_status.add_theme_color_override("font_color", Color("#9fc78a") if stxt.contains("已替换") else Color("#e8c46a"))
+
+
+func _set_prompt_view(view_id: String) -> void:
+	if not _prompt_view_hosts.has(view_id):
+		view_id = "use"
+	if _prompt_view_id == view_id and _prompt_status != null:
+		# 首次调用也要完成布局与刷新，不能直接 return
+		pass
+	if not _current_card.is_empty() and not _loading_prompt:
+		_save_current_values_to_wb()
+	_persist_wb()
+	_prompt_view_id = view_id
+	for vid in _prompt_view_hosts.keys():
+		(_prompt_view_hosts[vid] as Control).visible = (vid == view_id)
+	for vid in _prompt_view_buttons.keys():
+		(_prompt_view_buttons[vid] as Button).set_pressed_no_signal(vid == view_id)
+	if _pv_col != null:
+		if view_id == "edit":
+			var edit_host: Control = _prompt_view_hosts["edit"]
+			if _pv_col.get_parent() != edit_host:
+				_pv_col.reparent(edit_host)
+		elif view_id == "use":
+			if _pv_col.get_parent() != _prompt_use_inner:
+				_pv_col.reparent(_prompt_use_inner)
+	if _vars_form != null:
+		# 编辑视图右侧较窄：变量表改为两列（标签+输入），避免长中文提示词被裁切
+		_vars_form.columns = 2 if view_id == "edit" else 4
+	_refresh_use_info()
+	if view_id == "assemble":
+		_refresh_assembly_ui()
+	elif view_id == "result":
+		_refresh_result_ui()
+	_update_directory_context()
+
+
+func _on_assembly_add_current() -> void:
+	if _current_card.is_empty():
+		_emit_status("请先在左侧选择一张配方卡", true)
+		return
+	var vals := _collect_var_values()
+	Workbench.save_card_values(_wb, str(_current_card.get("id", "")), vals)
+	_asm_blocks.append(Workbench.make_block(_current_card, vals))
+	_persist_wb()
+	_refresh_assembly_ui()
+	_emit_status("已加入拼装台：%s（共 %d 块）" % [str(_current_card.get("title", "")), _asm_blocks.size()], false)
+
+
+func _refresh_assembly_ui() -> void:
+	if _asm_list == null:
+		return
+	var sel := _asm_list.get_selected_items()
+	var keep := sel[0] if sel.size() > 0 else -1
+	_asm_list.clear()
+	for i in range(_asm_blocks.size()):
+		var b: Dictionary = _asm_blocks[i]
+		_asm_list.add_item("%d. %s · %s" % [i + 1, str(b.get("title", "")), str(b.get("card_id", ""))])
+		_asm_list.set_item_tooltip(i, "槽位：%s\n变量：%s" % [str(b.get("slot", "")), JSON.stringify(b.get("values", {}))])
+	if keep >= 0 and keep < _asm_list.item_count:
+		_asm_list.select(keep)
+	if _asm_lang_btn != null:
+		_asm_lang_btn.text = "预览：English" if _asm_lang == "en" else "预览：中文"
+	var rendered: Dictionary = Workbench.render_blocks(_asm_blocks, _asm_lang)
+	if _asm_preview != null:
+		_asm_preview.text = str(rendered["text"]) if not _asm_blocks.is_empty() else ""
+	if _asm_count_label != null:
+		if _asm_blocks.is_empty():
+			_asm_count_label.text = "拼装台为空：先在左侧选一张卡，再点「＋ 加入当前卡」。"
+		else:
+			_asm_count_label.text = "共 %d 块，按列表从上到下拼接；负向词自动去重。支持保存多个方案反复载入。" % _asm_blocks.size()
+	if _asm_saved_opt != null:
+		var prev_id := ""
+		if _asm_saved_opt.selected >= 0:
+			prev_id = str(_asm_saved_opt.get_item_metadata(_asm_saved_opt.selected))
+		_asm_saved_opt.clear()
+		var arr: Array = _wb.get("assemblies", [])
+		for a in arr:
+			_asm_saved_opt.add_item("%s（%d 块）" % [str(a.get("title", "")), (a.get("items", []) as Array).size()])
+			_asm_saved_opt.set_item_metadata(_asm_saved_opt.item_count - 1, str(a.get("id", "")))
+		for i in range(_asm_saved_opt.item_count):
+			if str(_asm_saved_opt.get_item_metadata(i)) == prev_id:
+				_asm_saved_opt.select(i)
+				break
+
+
+func _on_assembly_move(delta: int) -> void:
+	var sel := _asm_list.get_selected_items() if _asm_list != null else []
+	if sel.is_empty():
+		return
+	var i: int = sel[0]
+	var j := i + delta
+	if j < 0 or j >= _asm_blocks.size():
+		return
+	var tmp: Variant = _asm_blocks[i]
+	_asm_blocks[i] = _asm_blocks[j]
+	_asm_blocks[j] = tmp
+	_refresh_assembly_ui()
+	_asm_list.select(j)
+	_persist_wb()
+
+
+func _on_assembly_remove() -> void:
+	if _asm_list == null:
+		return
+	var sel := _asm_list.get_selected_items()
+	if sel.is_empty():
+		_emit_status("先在拼装列表里选中一块", true)
+		return
+	_asm_blocks.remove_at(sel[0])
+	_refresh_assembly_ui()
+	_persist_wb()
+
+
+func _on_assembly_clear() -> void:
+	_asm_blocks.clear()
+	_refresh_assembly_ui()
+	_persist_wb()
+	_emit_status("拼装台已清空", false)
+
+
+func _on_assembly_toggle_lang() -> void:
+	_asm_lang = "zh" if _asm_lang == "en" else "en"
+	_refresh_assembly_ui()
+
+
+func _on_assembly_copy() -> void:
+	if _asm_blocks.is_empty():
+		_emit_status("拼装台还是空的，先加入至少一张配方卡", true)
+		return
+	var rendered: Dictionary = Workbench.render_blocks(_asm_blocks, _asm_lang)
+	var txt := str(rendered["text"])
+	DisplayServer.clipboard_set(txt)
+	_last_copied_prompt = txt
+	_emit_status("已复制完整拼装提示词（%d 块，%d 字符）到剪贴板" % [_asm_blocks.size(), txt.length()], false)
+
+
+func _on_assembly_save() -> void:
+	var res: Dictionary = Workbench.save_assembly(_wb, _asm_title_edit.text if _asm_title_edit != null else "", _asm_blocks)
+	if not bool(res.get("ok", false)):
+		_emit_status("保存方案失败：%s" % str(res.get("error", "")), true)
+		return
+	_persist_wb()
+	_refresh_assembly_ui()
+	if _asm_title_edit != null:
+		_asm_title_edit.text = ""
+	_emit_status("已保存拼装方案：%s（%d 块）" % [str(res.get("assembly", {}).get("title", "")), _asm_blocks.size()], false)
+
+
+func _find_assembly(asm_id: String) -> Dictionary:
+	for a in _wb.get("assemblies", []):
+		if str(a.get("id", "")) == asm_id:
+			return a
+	return {}
+
+
+func _on_assembly_load_selected() -> void:
+	if _asm_saved_opt == null or _asm_saved_opt.selected < 0:
+		_emit_status("还没有已保存的拼装方案", true)
+		return
+	var aid := str(_asm_saved_opt.get_item_metadata(_asm_saved_opt.selected))
+	var a := _find_assembly(aid)
+	if a.is_empty():
+		_emit_status("找不到该方案：%s" % aid, true)
+		return
+	_asm_blocks = (a.get("items", []) as Array).duplicate(true)
+	_refresh_assembly_ui()
+	_emit_status("已载入拼装方案：%s（%d 块）" % [str(a.get("title", "")), _asm_blocks.size()], false)
+
+
+func _on_assembly_delete_selected() -> void:
+	if _asm_saved_opt == null or _asm_saved_opt.selected < 0:
+		return
+	var aid := str(_asm_saved_opt.get_item_metadata(_asm_saved_opt.selected))
+	if Workbench.delete_assembly(_wb, aid):
+		_persist_wb()
+		_refresh_assembly_ui()
+		_emit_status("已删除拼装方案：%s" % aid, false)
+
+
+func _add_prompt_result_from_path(path: String, note_override: String = "") -> Dictionary:
+	if _current_card.is_empty():
+		_emit_status("请先选一张配方卡，再回填结果图", true)
+		return {"ok": false, "error": "没有选中的配方卡"}
+	var cid := str(_current_card.get("id", ""))
+	var vals := _collect_var_values()
+	var note := note_override if note_override != "" else (_prompt_result_note.text if _prompt_result_note != null else "")
+	var target_slot := str(_current_card.get("slot", ""))
+	var rec: Dictionary = Workbench.make_result(_current_card, vals, path, note, target_slot)
+	var res: Dictionary = Workbench.add_result(_wb, cid, rec)
+	if not bool(res.get("ok", false)):
+		_emit_status("回填失败：%s" % str(res.get("error", "")), true)
+		return res
+	Workbench.save_card_values(_wb, cid, vals)
+	Workbench.touch_recent(_wb, cid)
+	# 同步更新卡片的 result_image 字段，兼容旧资源卡查看方式
+	var c2: Dictionary = _current_card.duplicate(true)
+	c2["result_image"] = path
+	_current_card["result_image"] = path
+	Prompts.save_card(c2)
+	if _f_result != null:
+		_f_result.text = path
+	if _prompt_result_note != null:
+		_prompt_result_note.text = ""
+	_persist_wb()
+	_prompt_result_selected = 0
+	_refresh_result_ui()
+	if _thumb_result != null:
+		_thumb_result.texture = _load_raw_texture(path)
+	_emit_status("已回填结果图：%s（%s → 槽位 %s）" % [path.get_file(), cid, target_slot], false)
+	return res
+
+
+func _refresh_result_ui() -> void:
+	if _prompt_result_list == null:
+		return
+	_prompt_result_list.clear()
+	if _current_card.is_empty():
+		_show_result_detail(-1)
+		return
+	var cid := str(_current_card.get("id", ""))
+	var arr: Array = Workbench.list_results(_wb, cid)
+	for r in arr:
+		var mark := " ✓已写槽" if bool(r.get("slot_written", false)) else ""
+		_prompt_result_list.add_item("%s · %s%s" % [str(r.get("id", "")), str(r.get("date", "")), mark])
+		_prompt_result_list.set_item_tooltip(_prompt_result_list.item_count - 1, "%s\n备注：%s\n目标槽：%s" % [str(r.get("image_path", "")), str(r.get("note", "")), str(r.get("target_slot", ""))])
+	if arr.is_empty():
+		_show_result_detail(-1)
+		return
+	_prompt_result_selected = clampi(_prompt_result_selected, 0, arr.size() - 1)
+	_prompt_result_list.select(_prompt_result_selected)
+	_show_result_detail(_prompt_result_selected)
+
+
+func _show_result_detail(index: int) -> void:
+	if _prompt_result_meta == null:
+		return
+	var arr: Array = [] if _current_card.is_empty() else Workbench.list_results(_wb, str(_current_card.get("id", "")))
+	if index < 0 or index >= arr.size():
+		if _result_ref_thumb != null:
+			_result_ref_thumb.texture = _load_raw_texture(str(_current_card.get("ref_image", ""))) if not _current_card.is_empty() else null
+		if _result_result_thumb != null:
+			_result_result_thumb.texture = null
+		_prompt_result_meta.text = "还没有结果图记录。点左侧「选择结果图并回填…」登记第一张。"
+		_prompt_result_chain_label.text = ""
+		_prompt_result_slot_label.text = _slot_status_text(str(_current_card.get("slot", ""))) if not _current_card.is_empty() else ""
+		return
+	var r: Dictionary = arr[index]
+	_result_ref_thumb.texture = _load_raw_texture(str(_current_card.get("ref_image", "")))
+	_result_result_thumb.texture = _load_raw_texture(str(r.get("image_path", "")))
+	var vals_txt := JSON.stringify(r.get("values", {}), "", false)
+	_prompt_result_meta.text = "结果图：%s\n日期：%s ｜ 备注：%s\n当时变量：%s" % [str(r.get("image_path", "")), str(r.get("date", "")), str(r.get("note", "")) if str(r.get("note", "")) != "" else "（无）", vals_txt]
+	var slot_key := str(r.get("target_slot", ""))
+	var chain := "来源链：配方卡《%s》（%s） → 结果图 %s → 资源槽 %s" % [str(r.get("card_title", "")), str(r.get("card_id", "")), str(r.get("image_path", "")), slot_key if slot_key != "" else "（未选槽）"]
+	if bool(r.get("ai_generated", false)):
+		chain = "来源链：" + AiBackfill.chain_text(r)
+	elif bool(r.get("slot_written", false)):
+		chain += "（已写入 %s，槽内文件 %s）" % [str(r.get("slot_written_at", "")), str(r.get("slot_path", ""))]
+	_prompt_result_chain_label.text = chain
+	_prompt_result_slot_label.text = _slot_status_text(slot_key)
+	if _prompt_result_list != null and index >= 0 and index < _prompt_result_list.item_count:
+		_prompt_result_list.select(index)
+
+
+func _on_result_selected(index: int) -> void:
+	_prompt_result_selected = index
+	_show_result_detail(index)
+
+
+func _on_result_delete() -> void:
+	if _current_card.is_empty() or _prompt_result_list == null:
+		return
+	var sel := _prompt_result_list.get_selected_items()
+	if sel.is_empty():
+		return
+	var arr: Array = Workbench.list_results(_wb, str(_current_card.get("id", "")))
+	if sel[0] < 0 or sel[0] >= arr.size():
+		return
+	var rid := str(arr[sel[0]].get("id", ""))
+	if Workbench.remove_result(_wb, str(_current_card.get("id", "")), rid):
+		_persist_wb()
+		_prompt_result_selected = 0
+		_refresh_result_ui()
+		_emit_status("已删除结果记录 %s（只删记录，不删图片文件）" % rid, false)
+
+
+func _on_goto_target_slot() -> void:
+	if _current_card.is_empty():
+		return
+	var sk := str(_current_card.get("slot", ""))
+	if select_slot_by_key(sk):
+		show_subtab(0)
+		_emit_status("已跳到资源槽：%s（%s）" % [str(_current_card.get("title", "")), sk], false)
+	else:
+		_emit_status("当前卡目标槽位 %s 不在资源槽目录中" % sk, true)
+
+
+func _on_write_result_to_slot() -> void:
+	if _current_card.is_empty():
+		_emit_status("请先选一张配方卡", true)
+		return
+	var cid := str(_current_card.get("id", ""))
+	var arr: Array = Workbench.list_results(_wb, cid)
+	if arr.is_empty():
+		_emit_status("当前卡还没有结果图记录：先在「结果回填」选一张结果图", true)
+		return
+	var idx := clampi(_prompt_result_selected, 0, arr.size() - 1)
+	_write_result_record(cid, str(arr[idx].get("id", "")), "")
+
+
+func _write_result_record(card_id: String, result_id: String, slot_override: String = "") -> Dictionary:
+	var arr: Array = Workbench.list_results(_wb, card_id)
+	var rec: Dictionary = {}
+	for r in arr:
+		if str(r.get("id", "")) == result_id:
+			rec = r
+			break
+	if rec.is_empty():
+		return {"ok": false, "error": "找不到结果记录 %s" % result_id}
+	var image := str(rec.get("image_path", ""))
+	if image == "":
+		return {"ok": false, "error": "该结果记录没有图片路径"}
+	var slot_key := slot_override if slot_override != "" else str(rec.get("target_slot", ""))
+	if slot_key == "":
+		slot_key = _current_slot_key()
+	if slot_key == "":
+		return {"ok": false, "error": "没有可写入的槽位，请在资源槽页选一个槽位"}
+	var imp: Dictionary = programmatic_import_slot(slot_key, image)
+	if not bool(imp.get("ok", false)):
+		return {"ok": false, "error": "写入资源槽失败（%s）" % slot_key}
+	var inner := str(imp.get("inner", ""))
+	var mark: Dictionary = Workbench.mark_result_written(_wb, card_id, result_id, slot_key, inner)
+	if bool(rec.get("ai_generated", false)) and bool(mark.get("ok", false)):
+		# 保留 AI 来源链：写入槽位后不退回普通来源链
+		var marked: Dictionary = mark.get("result", {})
+		marked["source_chain"] = AiBackfill.chain_text(marked)
+		var results_map: Dictionary = _wb.get("results", {})
+		var arr2: Array = results_map.get(card_id, [])
+		for i in range(arr2.size()):
+			if str((arr2[i] as Dictionary).get("id", "")) == result_id:
+				arr2[i] = marked
+				break
+		results_map[card_id] = arr2
+		_wb["results"] = results_map
+	_persist_wb()
+	if str(_current_card.get("id", "")) == card_id:
+		_refresh_result_ui()
+	_refresh_use_info()
+	_emit_status("已把结果图写入资源槽 %s ← %s；来源链已记录" % [slot_key, image.get_file()], false)
+	return {"ok": true, "slot_key": slot_key, "slot_path": inner, "result": mark.get("result", {})}
 
 
 func _on_prompt_save() -> void:
@@ -1866,23 +2579,29 @@ func _on_prompt_save() -> void:
 	_ensure_dir_in_index(l1, l2)
 	_load_prompt_cards()
 	_current_card = card
+	Workbench.touch_recent(_wb, str(card.get("id", "")))
+	_persist_wb()
 	# 保存后左侧统一目录跳到这张卡所属目录，三个子页一起联动
 	_sel_l1 = l1
 	_sel_l2 = l2
 	_tree_sel_kind = "l2"
 	_refresh_library_tree("", true)
 	_refresh_prompt_list(str(card.get("id", "")))
+	_refresh_use_info()
+	_refresh_result_ui()
 	_emit_status("配方卡已保存：%s（%s · 目录 %s / %s）" % [str(card.get("title", "")), str(card.get("id", "")), l1, l2], false)
 
 
 func _on_prompt_new() -> void:
 	var td := _current_target_dir()
+	_save_current_values_to_wb()
 	_load_prompt_cards()
 	var c: Dictionary = Prompts.new_card()
 	c["folder1"] = td[0]
 	c["folder2"] = td[1]
 	_current_card = c
 	_load_card_into_editor(c)
+	_set_prompt_view("edit")
 	_emit_status("已创建新配方卡草稿 %s（默认归入左侧目录 %s / %s）：编辑后点“保存配方卡”写入提示词库" % [str(c.get("id", "")), td[0], td[1]], false)
 
 
@@ -1944,7 +2663,10 @@ func _on_prompt_toggle_favorite() -> void:
 		return
 	_load_prompt_cards()
 	_current_card = card
+	Workbench.touch_recent(_wb, str(card.get("id", "")))
+	_persist_wb()
 	_refresh_prompt_list(str(card.get("id", "")))
+	_refresh_use_info()
 	_emit_status("配方卡《%s》已%s" % [str(card.get("title", "")), "收藏" if bool(card["favorite"]) else "取消收藏"], false)
 
 
@@ -1971,6 +2693,24 @@ func _export_prompts_json(path: String) -> Dictionary:
 	var res: Dictionary = Prompts.export_json(_cards, path)
 	if bool(res.get("ok", false)):
 		_emit_status("已导出 JSON：%s（%d 张配方卡）" % [path, int(res.get("count", 0))], false)
+	else:
+		_emit_status("导出 JSON 失败：%s" % str(res.get("error", "")), true)
+	return res
+
+
+func _export_cards_md(cards: Array, path: String, label: String = "配方卡") -> Dictionary:
+	var res: Dictionary = Prompts.export_markdown(cards, path)
+	if bool(res.get("ok", false)):
+		_emit_status("已导出%s Markdown：%s（%d 张）" % [label, path, int(res.get("count", 0))], false)
+	else:
+		_emit_status("导出 Markdown 失败：%s" % str(res.get("error", "")), true)
+	return res
+
+
+func _export_cards_json(cards: Array, path: String, label: String = "配方卡") -> Dictionary:
+	var res: Dictionary = Prompts.export_json(cards, path)
+	if bool(res.get("ok", false)):
+		_emit_status("已导出%s JSON：%s（%d 张）" % [label, path, int(res.get("count", 0))], false)
 	else:
 		_emit_status("导出 JSON 失败：%s" % str(res.get("error", "")), true)
 	return res
@@ -2019,6 +2759,25 @@ func _open_fd(kind: String) -> void:
 			_prompt_export_dir()
 			_fd.current_file = "guofeng_prompts.json"
 			_fd.add_filter("*.json", "JSON")
+		"prompt_card_md":
+			_fd.title = "导出当前配方卡 Markdown"
+			_fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+			_prompt_export_dir()
+			var cid_md := str(_current_card.get("id", "prompt_card"))
+			_fd.current_file = "%s.md" % cid_md.validate_filename()
+			_fd.add_filter("*.md", "Markdown")
+		"prompt_card_json":
+			_fd.title = "导出当前配方卡 JSON"
+			_fd.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+			_prompt_export_dir()
+			var cid_js := str(_current_card.get("id", "prompt_card"))
+			_fd.current_file = "%s.json" % cid_js.validate_filename()
+			_fd.add_filter("*.json", "JSON")
+		"prompt_result_add":
+			_fd.title = "选择结果图并回填到当前配方卡"
+			_fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+			_fd.current_dir = ProjectSettings.globalize_path("res://build/stage_studio/exports")
+			_fd.add_filter("*.png,*.jpg,*.jpeg", "图片（PNG / JPG）")
 		"ref_image":
 			_fd.title = "选择参考图（仅登记路径）"
 			_fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -2054,6 +2813,22 @@ func _on_file_selected(path: String) -> void:
 			if not res_path.to_lower().ends_with(".json"):
 				res_path += ".json"
 			_export_prompts_json(res_path)
+		"prompt_card_md":
+			if _current_card.is_empty():
+				_emit_status("没有选中的配方卡", true)
+				return
+			if not res_path.to_lower().ends_with(".md"):
+				res_path += ".md"
+			_export_cards_md([_current_card], res_path, "当前配方卡")
+		"prompt_card_json":
+			if _current_card.is_empty():
+				_emit_status("没有选中的配方卡", true)
+				return
+			if not res_path.to_lower().ends_with(".json"):
+				res_path += ".json"
+			_export_cards_json([_current_card], res_path, "当前配方卡")
+		"prompt_result_add":
+			_add_prompt_result_from_path(res_path)
 		"ref_image":
 			_f_ref.text = res_path
 			if not _current_card.is_empty():
@@ -2235,7 +3010,8 @@ func programmatic_select_card(card_id: String) -> bool:
 			if _prompt_type_opt.selected >= 0:
 				tf = _prompt_type_opt.get_item_text(_prompt_type_opt.selected)
 			var fpair := _prompt_folder_scope()
-			_filtered = Prompts.filter_cards(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1])
+			var recent_only := _prompt_recent_check != null and _prompt_recent_check.button_pressed
+			_filtered = Workbench.filter_cards_adv(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1], "", recent_only, _wb)
 			# 若筛选把目标卡过滤掉，清空筛选（含统一目录筛选）
 			var found := false
 			for c in _filtered:
@@ -2246,13 +3022,215 @@ func programmatic_select_card(card_id: String) -> bool:
 				_prompt_type_opt.select(0)
 				_prompt_keyword_edit.text = ""
 				_prompt_fav_check.set_pressed_no_signal(false)
+				if _prompt_recent_check != null:
+					_prompt_recent_check.set_pressed_no_signal(false)
 				_tree_sel_kind = "root"
 				_sel_l1 = Library.DEFAULT_L1
 				_sel_l2 = Library.DEFAULT_L2
 				_refresh_library_tree("", true)
+			_save_current_values_to_wb()
+			Workbench.touch_recent(_wb, card_id)
+			_persist_wb()
 			_refresh_prompt_list(card_id)
 			return true
 	return false
+
+
+func programmatic_prompt_view(view_id: String) -> void:
+	_set_prompt_view(view_id)
+
+
+func programmatic_set_var_values(vals: Dictionary) -> void:
+	if _current_card.is_empty():
+		return
+	_loading_prompt = true
+	for k in vals.keys():
+		if _var_edits.has(str(k)):
+			(_var_edits[str(k)] as LineEdit).text = str(vals[k])
+	_loading_prompt = false
+	Workbench.save_card_values(_wb, str(_current_card.get("id", "")), _collect_var_values())
+	_persist_wb()
+	_update_prompt_preview()
+
+
+func programmatic_get_current_rendered() -> Dictionary:
+	if _current_card.is_empty():
+		return {}
+	var vals := _collect_var_values()
+	var r: Dictionary = Prompts.render_card(_current_card, vals)
+	r["full_en"] = Workbench.copy_text_full(_current_card, vals, "en")
+	r["full_zh"] = Workbench.copy_text_full(_current_card, vals, "zh")
+	r["values"] = vals
+	return r
+
+
+func programmatic_copy_full(lang: String = "en") -> String:
+	return _copy_full_prompt(lang)
+
+
+func programmatic_get_prompt_state() -> Dictionary:
+	return {
+		"view": _prompt_view_id,
+		"current_id": str(_current_card.get("id", "")),
+		"current_title": str(_current_card.get("title", "")),
+		"recent": (_wb.get("recent", []) as Array).duplicate(),
+		"assemblies": (_wb.get("assemblies", []) as Array).size(),
+		"last_copied": _last_copied_prompt,
+		"visible_ids": get_visible_prompt_ids(),
+		"total_cards": _cards.size(),
+	}
+
+
+func programmatic_assembly_add_current() -> Dictionary:
+	_on_assembly_add_current()
+	return programmatic_assembly_state()
+
+
+func programmatic_assembly_state() -> Dictionary:
+	var rendered: Dictionary = Workbench.render_blocks(_asm_blocks, _asm_lang)
+	return {"blocks": _asm_blocks.duplicate(true), "text": str(rendered["text"]), "lang": _asm_lang, "saved_count": (_wb.get("assemblies", []) as Array).size()}
+
+
+func programmatic_assembly_clear() -> void:
+	_asm_blocks.clear()
+	_refresh_assembly_ui()
+	_persist_wb()
+
+
+func programmatic_assembly_set_lang(lang: String) -> void:
+	_asm_lang = "zh" if lang == "zh" else "en"
+	_refresh_assembly_ui()
+
+
+func programmatic_assembly_save(title: String) -> Dictionary:
+	var res: Dictionary = Workbench.save_assembly(_wb, title, _asm_blocks)
+	if bool(res.get("ok", false)):
+		_persist_wb()
+		_refresh_assembly_ui()
+	return res
+
+
+func programmatic_add_result(card_id: String, image_path: String, note: String, target_slot: String = "") -> Dictionary:
+	var target := {}
+	for c in _cards:
+		if str(c.get("id", "")) == card_id:
+			target = c
+			break
+	if target.is_empty():
+		return {"ok": false, "error": "找不到配方卡：%s" % card_id}
+	var vals := Workbench.card_values(target, _wb)
+	if str(_current_card.get("id", "")) == card_id:
+		vals = _collect_var_values()
+	var rec: Dictionary = Workbench.make_result(target, vals, image_path, note, target_slot if target_slot != "" else str(target.get("slot", "")))
+	var res: Dictionary = Workbench.add_result(_wb, card_id, rec)
+	if bool(res.get("ok", false)):
+		_persist_wb()
+		if str(_current_card.get("id", "")) == card_id:
+			_refresh_result_ui()
+	return res
+
+
+## T5：当前提示词卡的 AI 生成上下文（卡 / 变量快照 / 中英文正负词 / 目标槽 / 参考图）
+func programmatic_get_ai_context() -> Dictionary:
+	if _current_card.is_empty():
+		return {}
+	var vals := _collect_var_values()
+	var r: Dictionary = Prompts.render_card(_current_card, vals)
+	return {
+		"source": "card",
+		"card_id": str(_current_card.get("id", "")),
+		"card_title": str(_current_card.get("title", "")),
+		"card_type": str(_current_card.get("type", "")),
+		"slot": str(_current_card.get("slot", "")),
+		"values": vals,
+		"prompt_positive_en": str(r.get("positive_en", "")),
+		"prompt_negative_en": str(r.get("negative_en", "")),
+		"positive_zh": str(r.get("positive_zh", "")),
+		"negative_zh": str(r.get("negative_zh", "")),
+		"ref_image": str(_current_card.get("ref_image", "")),
+	}
+
+
+## T5：B2 回填 —— 把 AI 调用结果登记为指定卡的结果记录（带 AI 来源链），不直接写槽位
+func programmatic_add_ai_result(card_id: String, ai_result: Dictionary, values_override: Dictionary = {}, note: String = "", target_slot: String = "") -> Dictionary:
+	var target := {}
+	for c in _cards:
+		if str(c.get("id", "")) == card_id:
+			target = c
+			break
+	if target.is_empty():
+		return {"ok": false, "error": "找不到配方卡：%s" % card_id}
+	var image_path := str(ai_result.get("image_path", "")).strip_edges()
+	if image_path == "":
+		return {"ok": false, "error": "AI 结果里没有图片路径（文本类任务不能回填为结果图）"}
+	var vals: Dictionary = {}
+	if not values_override.is_empty():
+		vals = Prompts.default_values(target)
+		for k in values_override.keys():
+			if vals.has(str(k)):
+				vals[str(k)] = str(values_override[k])
+	elif str(_current_card.get("id", "")) == card_id:
+		vals = _collect_var_values()
+	else:
+		vals = Workbench.card_values(target, _wb)
+	var slot := target_slot.strip_edges()
+	if slot == "":
+		slot = str(target.get("slot", ""))
+	var rec: Dictionary = AiBackfill.result_to_record(target, vals, ai_result, note, slot)
+	var res: Dictionary = Workbench.add_result(_wb, card_id, rec)
+	if not bool(res.get("ok", false)):
+		_emit_status("AI 结果回填失败：%s" % str(res.get("error", "")), true)
+		return res
+	Workbench.save_card_values(_wb, card_id, vals)
+	Workbench.touch_recent(_wb, card_id)
+	# 兼容旧资源卡查看：仅当当前加载的卡是同一张时同步 result_image 字段
+	if str(_current_card.get("id", "")) == card_id:
+		_current_card["result_image"] = image_path
+		var c2: Dictionary = _current_card.duplicate(true)
+		c2["result_image"] = image_path
+		Prompts.save_card(c2)
+	_persist_wb()
+	if str(_current_card.get("id", "")) == card_id:
+		_prompt_result_selected = 0
+		_refresh_result_ui()
+	_emit_status("AI 结果已回填到配方卡《%s》结果图册（%s，任务 %s）" % [str(target.get("title", "")), str(res["result"].get("id", "")), str(ai_result.get("task_id", ""))], false)
+	return {"ok": true, "result": res["result"], "record": res["result"], "card_id": card_id}
+
+
+## T5：当前提示词卡入口 / 资源槽入口请求打开 AI 生成窗口
+func request_ai_generate(source: String = "card") -> void:
+	if source == "slot":
+		var sk := _current_slot_key()
+		var ctx := {"source": "slot", "slot": sk, "card_id": "", "card_title": "资源槽 · " + sk, "prompt_positive_en": "", "prompt_negative_en": "", "ref_image": ""}
+		ai_generate_requested.emit(ctx)
+		return
+	ai_generate_requested.emit(programmatic_get_ai_context())
+
+
+func programmatic_result_list(card_id: String) -> Array:
+	return Workbench.list_results(_wb, card_id)
+
+
+func programmatic_write_result_to_slot(card_id: String, result_id: String, slot_key: String = "") -> Dictionary:
+	return _write_result_record(card_id, result_id, slot_key)
+
+
+func programmatic_export_prompts_filtered_md(path: String) -> Dictionary:
+	var fpair := _prompt_folder_scope()
+	var tf := "全部"
+	if _prompt_type_opt != null and _prompt_type_opt.selected >= 0:
+		tf = _prompt_type_opt.get_item_text(_prompt_type_opt.selected)
+	var arr := Workbench.filter_cards_adv(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1], "", false, _wb)
+	return _export_cards_md(arr, path, "当前筛选结果")
+
+
+func programmatic_export_prompts_filtered_json(path: String) -> Dictionary:
+	var fpair := _prompt_folder_scope()
+	var tf := "全部"
+	if _prompt_type_opt != null and _prompt_type_opt.selected >= 0:
+		tf = _prompt_type_opt.get_item_text(_prompt_type_opt.selected)
+	var arr := Workbench.filter_cards_adv(_cards, tf, _prompt_keyword_edit.text, _prompt_fav_check.button_pressed, fpair[0], fpair[1], "", false, _wb)
+	return _export_cards_json(arr, path, "当前筛选结果")
 
 
 func programmatic_export_prompts_md(path: String) -> Dictionary:

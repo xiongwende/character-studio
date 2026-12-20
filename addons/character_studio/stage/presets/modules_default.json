@@ -9,7 +9,7 @@
       "model": "res://assets/art/stage/models/model_shop.glb",
       "x": -7.15, "y": 0.0, "z": -0.95, "yaw_deg": 12.0, "scale": 0.56,
       "show": true, "physics": true,
-      "collision_scene": "res://build/stage_studio/sculta/exports/jiangnan_shop_collision.tscn"
+      "collision_scene": "res://build/stage_studio/exports/sculta/jiangnan_shop_collision.tscn"
     },
     {
       "id": "stone_archway",

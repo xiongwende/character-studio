@@ -358,7 +358,7 @@ func _test_real_tools_and_smoke() -> void:
 	_check(str(by_id["sculta"]["version"]) == "0.4.7" and bool(by_id["sculta"]["exists"]), "Sculta 0.4.7 存在", str(by_id["sculta"]["path"]))
 	_check(str(by_id["hullyeah"]["version"]) == "0.4.0" and bool(by_id["hullyeah"]["exists"]), "Hullyeah 0.4.0 存在", str(by_id["hullyeah"]["path"]))
 	_check(str(by_id["bonedry"]["version"]) == "0.2.0" and bool(by_id["bonedry"]["exists"]), "BoneDry 0.2.0 存在", str(by_id["bonedry"]["path"]))
-	_check(str(by_id["hullyeah"]["install_source"]) == "legacy" and str(by_id["bonedry"]["install_source"]) == "legacy", "现有 Hullyeah/BoneDry 从 legacy 路径识别（升级后走 current/）")
+	_check(str(by_id["hullyeah"]["install_source"]) == "current" and str(by_id["bonedry"]["install_source"]) == "current", "现有 Hullyeah/BoneDry 从规范 current/ 路径识别（旧 legacy 目录已清理）")
 	_check(bool(by_id["sculta"]["license_exists"]) and bool(by_id["hullyeah"]["license_exists"]) and bool(by_id["bonedry"]["license_exists"]), "三工具许可文本/说明可用")
 	var snap_s := rm.snapshot("sculta")
 	_check(not (snap_s["latest"] as Dictionary).size() > 0 and str(snap_s["status"]) == "未检查", "未检查时快照状态=未检查", str(snap_s["status"]))

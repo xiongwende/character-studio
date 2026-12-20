@@ -8,7 +8,7 @@ extends Node
 ##   - rigged_skeletal_clips：加载带动画 GLB，逐帧 seek AnimationPlayer 实拍骨骼蒙皮姿态（真骨骼动画）；
 ##     同时隐藏 BoneDry 附带的模板人台网格 *_biped_body，只显示角色本体网格。
 ##   - static_mesh_procedural_bob_sway：无骨骼静态源仍沿用 v2.1 的整体起伏+轻摆+前倾程序化步态（如实降级，不是骨骼动画）。
-## 参数（opts）：cell("small"|"standard"|"high" 或 Vector2i)、directions(4|8)、style("painted"|"pixel")、
+## 参数（opts）：cell("small"|"standard"|"high"|"xl"|"xxl" 或 Vector2i，自定义范围 64–512 × 64–768)、directions(4|8)、style("painted"|"pixel")、
 ##   frames({action:int})、fps({action:int})、supersample、margin_pct、camera_pitch_deg、light_yaw_deg、light_pitch_deg、auto_fit。
 ## 如实边界：骨架来自 BoneDry 标准 20 骨骼 biped 模板（非逐角色手工量骨）；pixel 风格是低分辨率实时渲染 + 最近邻放大，
 ##           未做调色板量化；角色衣服/袖口与手脚相交处仍可能有穿模，属自动绑定的已知限制。
@@ -18,10 +18,12 @@ signal bake_finished(result: Dictionary)
 const Bridge := preload("res://addons/character_studio/role3d/role_mesh_bridge.gd")
 const RigBridge := preload("res://addons/character_studio/rig3d/role_rig_bridge.gd")
 const Ctex := preload("res://addons/character_studio/core/ctex_writer.gd")
+const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 const DEFAULT_OUT_DIR := "res://build/stage_studio/sprite_bake"
 ## Godot 直接 load 的即用产物目录（不能放 build/：build/.gdignore 会阻止 PNG 导入，SpriteFrames 会加载失败）
 const DEFAULT_GODOT_ASSET_ROOT := "res://assets/art/character_studio_bake"
-const SPRINT_VERSION := "2.3.0"
+## 版本单一源：运行时从 plugin.cfg 读取，不再手工同步常量
+var SPRINT_VERSION: String = CsPaths.plugin_version()
 const MAX_SHEET_EDGE := 8192
 const PIXEL_DIV := 6.0
 
@@ -29,6 +31,8 @@ const CELL_PRESETS: Dictionary = {
 	"small": Vector2i(128, 192),
 	"standard": Vector2i(192, 288),
 	"high": Vector2i(256, 384),
+	"xl": Vector2i(384, 576),
+	"xxl": Vector2i(512, 768),
 }
 
 const DEFAULTS: Dictionary = {
@@ -197,12 +201,16 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 	if use_rigged:
 		var rig_abs: String = RigBridge.rigged_glb_abs(role_id)
 		if FileAccess.file_exists(rig_abs):
-			var r2: Dictionary = _mount_glb(RigBridge.rigged_glb_res(role_id), role_id)
-			if bool(r2.get("ok", false)):
-				var ii: Dictionary = r2["extra_info"]
-				ii["source"] = "rigged_glb"
-				ii["rig_glb"] = RigBridge.rigged_glb_res(role_id)
-				return ii
+			# 旧绑定（无朝向修正）自动重绑一次；失败则不用错位绑定，退回静态中模
+			var ensure: Dictionary = RigBridge.ensure_current_rig(role_id)
+			if bool(ensure.get("ok", false)):
+				var r2: Dictionary = _mount_glb(RigBridge.rigged_glb_res(role_id), role_id, -90.0)
+				if bool(r2.get("ok", false)):
+					var ii: Dictionary = r2["extra_info"]
+					ii["source"] = "rigged_glb"
+					ii["rig_glb"] = RigBridge.rigged_glb_res(role_id)
+					ii["rig_rebuilt"] = bool(ensure.get("rebuilt", false))
+					return ii
 	# 3) 中模 JSON 桥（静态程序化步态）
 	var json_path: String = Bridge.find_mesh_json(role_id)
 	if json_path != "":
@@ -228,10 +236,20 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 	return info
 
 
-func _mount_glb(res_path: String, role_id: String) -> Dictionary:
+func _mount_glb(res_path: String, role_id: String, rig_rotation_deg: float = 0.0) -> Dictionary:
 	var inst := _load_glb_scene(res_path)
 	if inst == null:
 		return {"ok": false}
+	# BoneDry 绑定空间朝 +X；挂回朝相机的舞台时绕 Y -90° 转回（转第一层节点，让 _fit_node 计入新包围盒）
+	if absf(rig_rotation_deg) > 0.001:
+		var turned := false
+		for ch in inst.get_children():
+			if ch is Node3D:
+				(ch as Node3D).rotation_degrees.y += rig_rotation_deg
+				turned = true
+				break
+		if not turned and inst is Node3D:
+			(inst as Node3D).rotation_degrees.y += rig_rotation_deg
 	# 隐藏 BoneDry 模板人台网格（保留其蒙皮骨架驱动，不渲染蓝色人台）
 	var meshes: Array[MeshInstance3D] = []
 	var stack: Array[Node] = [inst]
@@ -377,6 +395,7 @@ func resolve_config(opts: Dictionary) -> Dictionary:
 	var cv: Variant = cfg["cell"]
 	if cv is Vector2i:
 		cell = cv
+		cell_key = "custom"
 		for pk in CELL_PRESETS.keys():
 			if CELL_PRESETS[pk] == cell:
 				cell_key = pk
@@ -511,6 +530,8 @@ func _grab_frame() -> Image:
 
 
 func _save_png(img: Image, res_path: String) -> String:
+	if img == null:
+		return ""
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 	img.save_png(abs_path)
@@ -622,7 +643,7 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		if bool(ctex_r.get("ok", false)):
 			dir_ctex_ok += 1
 		sheet_meta["%s.png" % did2] = {"w": atlas_w, "h": atlas_h, "rows": actions.size(), "cols": max_frames, "cell": [cell.x, cell.y]}
-	if rendered.has("still"):
+	if rendered.get("still", null) != null:
 		_save_png(rendered["still"] as Image, out_dir.path_join("still.png"))
 	var walk_preview: Image = null
 	for a in actions:

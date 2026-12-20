@@ -13,12 +13,12 @@ const CsModelHistory := preload("res://addons/character_studio/core/model_histor
 
 const SCULTA_DIR := "res://tools/sculta/npm/node_modules/sculta-3d"
 const SCULTA_CLI := "res://tools/sculta/npm/node_modules/sculta-3d/bin/sculta.mjs"
-const HULLYEAH_EXE := "res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64/hullyeah.exe"
 const HULLYEAH_CURRENT_EXE := "res://tools/ecosystem/hullyeah/current/hullyeah.exe"
-const BONEDRY_EXE := "res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/bonedry.exe"
+const HULLYEAH_EXE := HULLYEAH_CURRENT_EXE
 const BONEDRY_CURRENT_EXE := "res://tools/ecosystem/bonedry/current/bonedry.exe"
+const BONEDRY_EXE := BONEDRY_CURRENT_EXE
 const TEMPLATE_DIR := "res://addons/character_studio/sculta/templates"
-const EXPORT_DIR := "res://build/stage_studio/sculta/exports"
+const EXPORT_DIR := "res://build/stage_studio/exports/sculta"
 const TMP_DIR := "res://build/stage_studio/sculta/tmp"
 const STAGE_MODEL_DIR := "res://assets/art/stage/models"
 const STAGE_MANIFEST := "res://assets/art/stage/manifest.json"

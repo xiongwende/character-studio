@@ -1,20 +1,30 @@
 @tool
 extends RefCounted
 class_name CsPaths
-## CharacterStudio v2.2 · 单一路径源（core/paths.gd）
-## 新代码统一从这里取路径；v2.1 旧文件保留自声明常量以兼容旧测试（物理搬迁计划在 v3.0）。
+## CharacterStudio v2.6.1 · 单一路径源（core/paths.gd）
+## 规范：运行中间文件在 build/stage_studio/{import,rig,sprite_bake,sculta,history,jobs,tmp,vector3d}；
+##       用户导出统一在 build/stage_studio/exports/{stage,sculta,artpack,prompts,vector3d}；
+##       发布包统一在 dist/releases/；旧测试保留自声明常量以兼容旧断言。
 
 const ADDON_ROOT := "res://addons/character_studio"
 const BUILD_ROOT := "res://build/stage_studio"
+const IMPORT_ROOT := "res://build/stage_studio/import"
+const EXPORTS_ROOT := "res://build/stage_studio/exports"
+const EXPORTS_STAGE_DIR := "res://build/stage_studio/exports/stage"
+const EXPORTS_SCULTA_DIR := "res://build/stage_studio/exports/sculta"
+const EXPORTS_ART_PACK_DIR := "res://build/stage_studio/exports/artpack"
+const EXPORTS_PROMPT_DIR := "res://build/stage_studio/exports/prompts"
+const EXPORTS_VECTOR3D_DIR := "res://build/stage_studio/exports/vector3d"
+const VECTOR3D_ROOT := "res://build/stage_studio/vector3d"
 const SPRITE_BAKE_DIR := "res://build/stage_studio/sprite_bake"
 const GODOT_BAKE_ASSET_ROOT := "res://assets/art/character_studio_bake"
-const RIG_SOURCE_DIR := "res://build/stage_studio/rig_source"
+const RIG_SOURCE_DIR := "res://build/stage_studio/import/rig_source"
 const RIG_DIR := "res://build/stage_studio/rig"
 const JOBS_DIR := "res://build/stage_studio/jobs"
 const MODEL_HISTORY_DIR := "res://build/stage_studio/model_history"
 const BAKE_HISTORY_DIR := "res://build/stage_studio/bake_history"
 const TMP_DIR := "res://build/stage_studio/tmp"
-const SCULTA_EXPORT_DIR := "res://build/stage_studio/sculta/exports"
+const SCULTA_EXPORT_DIR := "res://build/stage_studio/exports/sculta"
 const STAGE_MODELS_DIR := "res://assets/art/stage/models"
 const STAGE_MANIFEST := "res://assets/art/stage/manifest.json"
 const ARTPACK_LIBRARY_INDEX := "res://build/stage_studio/artpack/library.json"

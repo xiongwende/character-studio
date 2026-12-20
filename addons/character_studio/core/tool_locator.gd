@@ -14,14 +14,14 @@ const NODE_CANDIDATES := [
 const SCULTA_CLI := "res://tools/sculta/npm/node_modules/sculta-3d/bin/sculta.mjs"
 const SCULTA_PKG := "res://tools/sculta/npm/node_modules/sculta-3d/package.json"
 const SCULTA_LICENSE := "res://tools/sculta/npm/node_modules/sculta-3d/LICENSE"
-const HULLYEAH_EXE := "res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64/hullyeah.exe"
-const HULLYEAH_LICENSE := "res://tools/ecosystem/hullyeah/hullyeah-v0.4.0-windows-x86_64/LICENSE"
 const HULLYEAH_CURRENT_EXE := "res://tools/ecosystem/hullyeah/current/hullyeah.exe"
 const HULLYEAH_CURRENT_LICENSE := "res://tools/ecosystem/hullyeah/current/LICENSE"
-const BONEDRY_EXE := "res://tools/ecosystem/bonedry/target/x86_64-pc-windows-msvc/release/bonedry.exe"
-const BONEDRY_README := "res://tools/ecosystem/bonedry/README.md"
+const HULLYEAH_EXE := HULLYEAH_CURRENT_EXE
+const HULLYEAH_LICENSE := HULLYEAH_CURRENT_LICENSE
 const BONEDRY_CURRENT_EXE := "res://tools/ecosystem/bonedry/current/bonedry.exe"
 const BONEDRY_CURRENT_LICENSE := "res://tools/ecosystem/bonedry/current/LICENSE"
+const BONEDRY_EXE := BONEDRY_CURRENT_EXE
+const BONEDRY_README := "res://tools/ecosystem/bonedry/current/README.md"
 const TOOLS_MANIFEST := "res://addons/character_studio/tools_manifest.json"
 
 

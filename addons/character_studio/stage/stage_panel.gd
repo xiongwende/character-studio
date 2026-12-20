@@ -9,6 +9,8 @@ signal status_message(text: String, is_error: bool)
 
 const WorldScript := preload("res://addons/character_studio/stage/stage_world.gd")
 const Store := preload("res://addons/character_studio/stage/preset_store.gd")
+const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
+signal full_mode_changed(on: bool)
 
 const PRESET_ITEMS: Array = [["morning", "晨雾"], ["dusk", "黄昏"], ["rain_night", "雨夜"]]
 const SHOW_ITEMS: Array = [
@@ -16,8 +18,8 @@ const SHOW_ITEMS: Array = [
 	["characters", "纸片人"], ["backdrop", "远山 / 云雾"], ["foreground", "前景遮挡"], ["particles", "粒子"],
 	["modules", "舞台模块（GLB）"],
 ]
-const EXPORT_SHOTS_DIR := "res://build/stage_studio/shots"
-const EXPORT_EXPORTS_DIR := "res://build/stage_studio/exports"
+const EXPORT_SHOTS_DIR := "res://build/stage_studio/exports/stage"
+const EXPORT_EXPORTS_DIR := "res://build/stage_studio/exports/stage"
 const EXPORT_PRESETS_DIR := "res://build/stage_studio/presets"
 
 var world: Node3D
@@ -55,6 +57,13 @@ var _fps_value := 0.0
 var _perf_draw_calls := 0
 var _perf_objects := 0
 var _last_status := "就绪：云溪主街默认晨雾预设已生成"
+# v2.5 分级入口：新手区 / 完整检查器
+var _preset_cards: Dictionary = {}
+var _right_scroll: ScrollContainer
+var _full_box: VBoxContainer
+var _full_btn: Button
+var _full_on := false
+var _preview_box: PanelContainer
 
 
 func _ready() -> void:
@@ -78,32 +87,70 @@ func _exit_tree() -> void:
 # ── UI 构建 ──────────────────────────────────────────────────
 
 func _build_ui() -> void:
-	var root := HBoxContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 8)
-	add_child(root)
+	var root_v := VBoxContainer.new()
+	root_v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_v.add_theme_constant_override("separation", 8)
+	add_child(root_v)
 
-	# 左栏
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	root_v.add_child(head)
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 1)
+	head.add_child(title_box)
+	title_box.add_child(UiKit.make_label("舞台工坊 · 云溪主街出图机", 17, UiKit.C_GOLD))
+	title_box.add_child(UiKit.make_hint("三步：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG。这里不是关卡编辑器，只给现成的云溪主街换气氛、出图。", 12))
+
+	_full_btn = UiKit.make_toggle_btn("完整检查器 ▸", 32)
+	_full_btn.tooltip_text = "展开灯光、镜头、显示开关、模块库、预设文件、性能读数；旧参数全部保留"
+	_full_btn.toggled.connect(_on_full_btn_toggled)
+	_full_btn.visible = false  # 统一由主壳顶部栏的【完整检查器】控制，避免出现两个同名按钮
+	head.add_child(_full_btn)
+
+	var export_top := UiKit.make_primary_btn("导出 PNG（1920×1080）", 34)
+	export_top.tooltip_text = "导出一张 1920×1080 的当前场景静帧"
+	export_top.pressed.connect(func(): _open_dialog("export_png"))
+	head.add_child(export_top)
+
+	var main := HBoxContainer.new()
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_theme_constant_override("separation", 8)
+	root_v.add_child(main)
+
+	# 左栏：选气氛 / 微调 / 导出
 	var left_scroll := ScrollContainer.new()
-	left_scroll.custom_minimum_size = Vector2(286, 0)
+	left_scroll.custom_minimum_size = Vector2(252, 0)
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(left_scroll)
+	main.add_child(left_scroll)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 6)
 	left_scroll.add_child(left)
-	left.add_child(_mk_section("舞台预设 · 生成"))
-	var row_lp := HBoxContainer.new()
-	row_lp.add_child(_mk_label("预设"))
-	_left_preset_opt = OptionButton.new()
-	_left_preset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	left.add_child(UiKit.make_section("① 选气氛（点一下就切换）"))
 	for it in PRESET_ITEMS:
-		_left_preset_opt.add_item(it[1])
-	_left_preset_opt.item_selected.connect(func(i: int): _on_preset_selected(str(PRESET_ITEMS[i][0])))
-	row_lp.add_child(_left_preset_opt)
-	left.add_child(row_lp)
+		var pid := str(it[0])
+		var b := Button.new()
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 52)
+		b.text = "%s
+%s" % [str(it[1]), _preset_plain_desc(pid)]
+		b.tooltip_text = "切换到%s预设，并保留当前种子重排细部" % str(it[1])
+		b.pressed.connect(_on_preset_selected.bind(pid, true))
+		left.add_child(b)
+		_preset_cards[pid] = b
+
+	var quick_card := UiKit.make_card(UiKit.C_PANEL, UiKit.C_BORDER_SOFT, 8, 8.0)
+	left.add_child(quick_card)
+	var quick := VBoxContainer.new()
+	quick.add_theme_constant_override("separation", 5)
+	quick_card.add_child(quick)
+	quick.add_child(UiKit.make_section("② 微调（可选）"))
 	var row_ls := HBoxContainer.new()
-	row_ls.add_child(_mk_label("种子"))
+	row_ls.add_child(UiKit.make_label("种子", 12, UiKit.C_MUTED))
 	_seed_spin = SpinBox.new()
 	_seed_spin.min_value = 0
 	_seed_spin.max_value = 99999999
@@ -112,33 +159,115 @@ func _build_ui() -> void:
 	_seed_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_seed_spin.tooltip_text = "同一种子可复现主街摊位/树石/角色摆动；换种子会重排细部"
 	row_ls.add_child(_seed_spin)
-	left.add_child(row_ls)
+	quick.add_child(row_ls)
 	var row_gen := HBoxContainer.new()
-	var gen_btn := Button.new()
-	gen_btn.text = "生成 / 重载舞台"
-	gen_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gen_btn.pressed.connect(_on_regenerate.bind(false))
-	row_gen.add_child(gen_btn)
-	var reseed_btn := Button.new()
-	reseed_btn.text = "换种子"
+	var reseed_btn := UiKit.make_btn("换一组细节", 30)
 	reseed_btn.tooltip_text = "种子 +1 并重排细部（可复现）"
 	reseed_btn.pressed.connect(func():
 		_seed_spin.value = int(_seed_spin.value) + 1
 		_on_regenerate(true))
 	row_gen.add_child(reseed_btn)
-	left.add_child(row_gen)
-	var hint_seed := _mk_label("种子影响：摊位货品/竹丛与柳枝摆动相位/灯笼呼吸/角色站姿微差；主街结构固定。")
-	hint_seed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_seed.add_theme_font_size_override("font_size", 11)
-	hint_seed.modulate = Color(1, 1, 1, 0.68)
-	left.add_child(hint_seed)
+	var reset_cam_quick := UiKit.make_btn("重置镜头", 30)
+	reset_cam_quick.pressed.connect(_on_reset_camera)
+	row_gen.add_child(reset_cam_quick)
+	quick.add_child(row_gen)
+	quick.add_child(UiKit.make_hint("种子只影响摊位货品、竹柳摆动、灯笼呼吸和角色站姿微差；主街结构不变。", 11))
 
-	left.add_child(HSeparator.new())
-	left.add_child(_mk_section("内容显示开关"))
+	var exp_card := UiKit.make_card(UiKit.C_PANEL, UiKit.C_BORDER_SOFT, 8, 8.0)
+	left.add_child(exp_card)
+	var exp_box := VBoxContainer.new()
+	exp_box.add_theme_constant_override("separation", 5)
+	exp_card.add_child(exp_box)
+	exp_box.add_child(UiKit.make_section("③ 导出成品"))
+	var export_png := UiKit.make_primary_btn("导出 PNG（1920×1080）", 38)
+	export_png.pressed.connect(func(): _open_dialog("export_png"))
+	exp_box.add_child(export_png)
+	var open_dir_quick := UiKit.make_btn("打开导出目录", 30)
+	open_dir_quick.pressed.connect(func(): OS.shell_open(ProjectSettings.globalize_path("res://build/stage_studio")))
+	exp_box.add_child(open_dir_quick)
+	exp_box.add_child(UiKit.make_hint("导出目录：build/stage_studio/shots/ ；需要 .tscn 或预设 JSON 请展开完整检查器。", 11))
+	left.add_child(UiKit.make_hint("想看灯光、镜头、图层开关和性能读数：点右上角【完整检查器】。", 11, UiKit.C_GOLD))
+
+	# 中栏：实时预览
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 4)
+	main.add_child(mid)
+	_preview_box = PanelContainer.new()
+	_preview_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview_box.custom_minimum_size = Vector2(380, 240)
+	_preview_box.add_theme_stylebox_override("panel", UiKit.sb(Color("#0d1113"), UiKit.C_BORDER, 8, 2.0, 2.0))
+	mid.add_child(_preview_box)
+	preview_container = SubViewportContainer.new()
+	preview_container.stretch = true
+	preview_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_container.custom_minimum_size = Vector2(380, 240)
+	preview_container.mouse_filter = Control.MOUSE_FILTER_STOP
+	preview_container.tooltip_text = "左键拖拽：绕舞台旋转；滚轮：缩放；右键：重置镜头"
+	preview_container.gui_input.connect(_on_viewport_gui_input)
+	_preview_box.add_child(preview_container)
+	var mid_hint := UiKit.make_hint("左键拖拽旋转 · 滚轮缩放 · 右键重置镜头 ｜ 预览单独渲染，切到别的工坊会自动暂停。", 11)
+	mid.add_child(mid_hint)
+	_status_label = Label.new()
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_color_override("font_color", UiKit.C_GREEN)
+	mid.add_child(_status_label)
+
+	# 右栏：完整检查器（默认收起，旧控件全部保留）
+	_right_scroll = ScrollContainer.new()
+	_right_scroll.custom_minimum_size = Vector2(316, 0)
+	_right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_right_scroll.visible = false
+	main.add_child(_right_scroll)
+	_full_box = VBoxContainer.new()
+	_full_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_full_box.add_theme_constant_override("separation", 5)
+	_right_scroll.add_child(_full_box)
+
+	_full_box.add_child(UiKit.make_section("完整检查器 · 灯光与氛围"))
+	var row_rp := HBoxContainer.new()
+	row_rp.add_child(UiKit.make_label("预设（旧下拉）", 12, UiKit.C_MUTED))
+	_left_preset_opt = OptionButton.new()
+	_left_preset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for it in PRESET_ITEMS:
+		_left_preset_opt.add_item(it[1])
+	_left_preset_opt.item_selected.connect(func(i: int): _on_preset_selected(str(PRESET_ITEMS[i][0])))
+	row_rp.add_child(_left_preset_opt)
+	_right_preset_opt = _left_preset_opt
+	_full_box.add_child(row_rp)
+	_sun_yaw_row = _add_slider(_full_box, "太阳方位", -180.0, 180.0, 1.0, -45.0, _on_light_param_changed)
+	_sun_pitch_row = _add_slider(_full_box, "太阳高度", -80.0, -8.0, 1.0, -35.0, _on_light_param_changed)
+	_sun_energy_row = _add_slider(_full_box, "太阳强度", 0.0, 4.0, 0.02, 1.0, _on_light_param_changed)
+	var row_sc := HBoxContainer.new()
+	row_sc.add_child(UiKit.make_label("太阳颜色", 12, UiKit.C_TEXT))
+	_sun_color_btn = ColorPickerButton.new()
+	_sun_color_btn.custom_minimum_size = Vector2(120, 26)
+	_sun_color_btn.edit_alpha = false
+	_sun_color_btn.color_changed.connect(func(_c: Color): _on_light_param_changed(0.0))
+	row_sc.add_child(_sun_color_btn)
+	_full_box.add_child(row_sc)
+	_fog_row = _add_slider(_full_box, "雾浓度", 0.0, 0.04, 0.0005, 0.004, _on_light_param_changed)
+	_glow_row = _add_slider(_full_box, "Glow 强度", 0.0, 2.0, 0.01, 0.5, _on_light_param_changed)
+	_exposure_row = _add_slider(_full_box, "曝光", 0.5, 2.0, 0.01, 1.0, _on_light_param_changed)
+	_bright_row = _add_slider(_full_box, "亮度", 0.7, 1.3, 0.01, 1.0, _on_light_param_changed)
+	_contrast_row = _add_slider(_full_box, "对比", 0.7, 1.4, 0.01, 1.05, _on_light_param_changed)
+	_saturation_row = _add_slider(_full_box, "饱和", 0.5, 1.6, 0.01, 1.05, _on_light_param_changed)
+	_dof_check = CheckBox.new()
+	_dof_check.text = "景深 DOF（远景虚化）"
+	_dof_check.button_pressed = true
+	_dof_check.toggled.connect(_on_dof_toggled)
+	_full_box.add_child(_dof_check)
+
+	_full_box.add_child(UiKit.make_sep())
+	_full_box.add_child(UiKit.make_section("内容显示开关"))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
-	left.add_child(grid)
+	_full_box.add_child(grid)
 	for it in SHOW_ITEMS:
 		var cb := CheckBox.new()
 		cb.text = it[1]
@@ -147,133 +276,54 @@ func _build_ui() -> void:
 		grid.add_child(cb)
 		_show_checks[str(it[0])] = cb
 
-	# 舞台模块库（WP4）：默认预设 modules_default.json，可逐项显隐 / 重载
-	left.add_child(_mk_section("舞台模块库（GLB · 可关回退程序化舞台）"))
+	_full_box.add_child(UiKit.make_sep())
+	_full_box.add_child(UiKit.make_section("舞台模块库（GLB · 可关回退程序化舞台）"))
 	_modules_box = VBoxContainer.new()
 	_modules_box.add_theme_constant_override("separation", 2)
-	left.add_child(_modules_box)
+	_full_box.add_child(_modules_box)
 	var row_mod := HBoxContainer.new()
-	var reload_mod := Button.new()
-	reload_mod.text = "重载模块 GLB"
+	var reload_mod := UiKit.make_btn("重载模块 GLB", 30)
 	reload_mod.tooltip_text = "重新读取 assets/art/stage/models/*.glb 与 modules_default.json；缺失文件跳过并提示"
 	reload_mod.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reload_mod.pressed.connect(_on_reload_modules)
 	row_mod.add_child(reload_mod)
-	left.add_child(row_mod)
+	_full_box.add_child(row_mod)
 
-	left.add_child(HSeparator.new())
-	left.add_child(_mk_section("视图与文件"))
-	var reset_cam := Button.new()
-	reset_cam.text = "重置镜头（正交 13.6 / 偏航 45° / 俯角 35°）"
+	_full_box.add_child(UiKit.make_sep())
+	_full_box.add_child(UiKit.make_section("相机参数（正交斜俯视）"))
+	_ortho_row = _add_slider(_full_box, "正交尺寸", 8.0, 18.0, 0.1, 13.6, _on_camera_param_changed)
+	_yaw_row = _add_slider(_full_box, "偏航角", -180.0, 180.0, 1.0, 45.0, _on_camera_param_changed)
+	_pitch_row = _add_slider(_full_box, "俯角", 15.0, 65.0, 1.0, 35.0, _on_camera_param_changed)
+	_full_box.add_child(UiKit.make_hint("正交尺寸越小画面越近；偏航 0° 为正对街面，±45° 为斜俯视；俯角越小越接近平视。", 11))
+
+	_full_box.add_child(UiKit.make_sep())
+	_full_box.add_child(UiKit.make_section("文件与预设（旧操作全保留）"))
+	var reset_cam := UiKit.make_btn("重置镜头（13.6 / 45° / 35°）", 30)
 	reset_cam.pressed.connect(_on_reset_camera)
-	left.add_child(reset_cam)
-	var save_preset := Button.new()
-	save_preset.text = "保存预设 JSON…"
+	_full_box.add_child(reset_cam)
+	var save_preset := UiKit.make_btn("保存预设 JSON…", 30)
 	save_preset.pressed.connect(func(): _open_dialog("save_preset"))
-	left.add_child(save_preset)
-	var load_preset := Button.new()
-	load_preset.text = "加载预设 JSON…"
+	_full_box.add_child(save_preset)
+	var load_preset := UiKit.make_btn("加载预设 JSON…", 30)
 	load_preset.pressed.connect(func(): _open_dialog("load_preset"))
-	left.add_child(load_preset)
-	var export_png := Button.new()
-	export_png.text = "导出静帧 PNG（1920×1080）"
-	export_png.pressed.connect(func(): _open_dialog("export_png"))
-	left.add_child(export_png)
-	var save_tscn := Button.new()
-	save_tscn.text = "保存舞台 .tscn…"
+	_full_box.add_child(load_preset)
+	var save_tscn := UiKit.make_btn("保存舞台 .tscn…", 30)
 	save_tscn.pressed.connect(func(): _open_dialog("save_tscn"))
-	left.add_child(save_tscn)
-	var open_dir := Button.new()
-	open_dir.text = "打开导出目录"
+	_full_box.add_child(save_tscn)
+	var open_dir := UiKit.make_btn("打开导出目录", 30)
 	open_dir.pressed.connect(func(): OS.shell_open(ProjectSettings.globalize_path("res://build/stage_studio")))
-	left.add_child(open_dir)
-	var hint_slot := _mk_label("贴图槽：assets/art/stage/textures/<name>.png 或插件 stage/materials/slots/<name>.png\n角色槽：assets/art/stage/characters/<id>/idle_down.png\n无外部素材时全部回退随包程序化贴图 / 图集。")
-	hint_slot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_slot.add_theme_font_size_override("font_size", 11)
-	hint_slot.modulate = Color(1, 1, 1, 0.68)
-	left.add_child(hint_slot)
+	_full_box.add_child(open_dir)
+	_full_box.add_child(UiKit.make_hint("贴图槽：assets/art/stage/textures/<name>.png 或插件 stage/materials/slots/<name>.png
+角色槽：assets/art/stage/characters/<id>/idle_down.png
+无外部素材时全部回退随包程序化贴图 / 图集。", 11))
 
-	# 中栏：实时预览 + 读数 + 状态
-	var mid := VBoxContainer.new()
-	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid.add_theme_constant_override("separation", 4)
-	root.add_child(mid)
-	preview_container = SubViewportContainer.new()
-	preview_container.stretch = true
-	preview_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	preview_container.custom_minimum_size = Vector2(640, 360)
-	preview_container.mouse_filter = Control.MOUSE_FILTER_STOP
-	preview_container.tooltip_text = "左键拖拽：绕舞台旋转；滚轮：缩放；右键：重置镜头"
-	preview_container.gui_input.connect(_on_viewport_gui_input)
-	mid.add_child(preview_container)
-	var mid_hint := _mk_label("左键拖拽旋转 · 滚轮缩放 · 右键重置镜头 · 预览视口独立 World3D，隐藏页签自动暂停刷新")
-	mid_hint.add_theme_font_size_override("font_size", 11)
-	mid_hint.modulate = Color(1, 1, 1, 0.65)
-	mid.add_child(mid_hint)
+	_full_box.add_child(UiKit.make_sep())
+	_full_box.add_child(UiKit.make_section("技术读数"))
 	_stats_label = Label.new()
 	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats_label.add_theme_font_size_override("font_size", 12)
-	mid.add_child(_stats_label)
-	_status_label = Label.new()
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.add_theme_color_override("font_color", Color("#9fc78a"))
-	mid.add_child(_status_label)
-
-	# 右栏：光照与氛围 + 相机
-	var right_scroll := ScrollContainer.new()
-	right_scroll.custom_minimum_size = Vector2(300, 0)
-	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(right_scroll)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 5)
-	right_scroll.add_child(right)
-	right.add_child(_mk_section("光照与氛围（随预设联动）"))
-	var row_rp := HBoxContainer.new()
-	row_rp.add_child(_mk_label("预设"))
-	_right_preset_opt = OptionButton.new()
-	_right_preset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for it in PRESET_ITEMS:
-		_right_preset_opt.add_item(it[1])
-	_right_preset_opt.item_selected.connect(func(i: int): _on_preset_selected(str(PRESET_ITEMS[i][0])))
-	row_rp.add_child(_right_preset_opt)
-	right.add_child(row_rp)
-	_sun_yaw_row = _add_slider(right, "太阳方位", -180.0, 180.0, 1.0, -45.0, _on_light_param_changed)
-	_sun_pitch_row = _add_slider(right, "太阳高度", -80.0, -8.0, 1.0, -35.0, _on_light_param_changed)
-	_sun_energy_row = _add_slider(right, "太阳强度", 0.0, 4.0, 0.02, 1.0, _on_light_param_changed)
-	var row_sc := HBoxContainer.new()
-	row_sc.add_child(_mk_label("太阳颜色"))
-	_sun_color_btn = ColorPickerButton.new()
-	_sun_color_btn.custom_minimum_size = Vector2(120, 26)
-	_sun_color_btn.edit_alpha = false
-	_sun_color_btn.color_changed.connect(func(_c: Color): _on_light_param_changed(0.0))
-	row_sc.add_child(_sun_color_btn)
-	right.add_child(row_sc)
-	_fog_row = _add_slider(right, "雾浓度", 0.0, 0.04, 0.0005, 0.004, _on_light_param_changed)
-	_glow_row = _add_slider(right, "Glow 强度", 0.0, 2.0, 0.01, 0.5, _on_light_param_changed)
-	_exposure_row = _add_slider(right, "曝光", 0.5, 2.0, 0.01, 1.0, _on_light_param_changed)
-	_bright_row = _add_slider(right, "亮度", 0.7, 1.3, 0.01, 1.0, _on_light_param_changed)
-	_contrast_row = _add_slider(right, "对比", 0.7, 1.4, 0.01, 1.05, _on_light_param_changed)
-	_saturation_row = _add_slider(right, "饱和", 0.5, 1.6, 0.01, 1.05, _on_light_param_changed)
-	_dof_check = CheckBox.new()
-	_dof_check.text = "景深 DOF（远景虚化）"
-	_dof_check.button_pressed = true
-	_dof_check.toggled.connect(_on_dof_toggled)
-	right.add_child(_dof_check)
-
-	right.add_child(HSeparator.new())
-	right.add_child(_mk_section("相机参数（正交斜俯视）"))
-	_ortho_row = _add_slider(right, "正交尺寸", 8.0, 18.0, 0.1, 13.6, _on_camera_param_changed)
-	_yaw_row = _add_slider(right, "偏航角", -180.0, 180.0, 1.0, 45.0, _on_camera_param_changed)
-	_pitch_row = _add_slider(right, "俯角", 15.0, 65.0, 1.0, 35.0, _on_camera_param_changed)
-	var cam_hint := _mk_label("正交尺寸越小画面越近；偏航 0° 为正对街面，±45° 为斜俯视；俯角越小越接近平视。")
-	cam_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cam_hint.add_theme_font_size_override("font_size", 11)
-	cam_hint.modulate = Color(1, 1, 1, 0.65)
-	right.add_child(cam_hint)
+	_stats_label.add_theme_font_size_override("font_size", 11)
+	_stats_label.add_theme_color_override("font_color", UiKit.C_MUTED)
+	_full_box.add_child(_stats_label)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -281,6 +331,48 @@ func _build_ui() -> void:
 	_file_dialog.size = Vector2i(820, 520)
 	_file_dialog.file_selected.connect(_on_file_selected)
 	add_child(_file_dialog)
+
+
+func _preset_plain_desc(pid: String) -> String:
+	match pid:
+		"morning":
+			return "清晨薄雾 · 光线柔和，适合白天场景"
+		"dusk":
+			return "黄昏暖光 · 灯笼亮起，适合傍晚街景"
+		"rain_night":
+			return "雨夜冷光 · 雨丝和湿地面，适合夜戏"
+	return ""
+
+
+func _on_full_btn_toggled(on: bool) -> void:
+	set_full_mode(on)
+	full_mode_changed.emit(_full_on)
+
+
+func set_full_mode(on: bool) -> void:
+	_full_on = on
+	if _right_scroll != null:
+		_right_scroll.visible = on
+	if _full_btn != null:
+		_full_btn.set_pressed_no_signal(on)
+		_full_btn.text = "收起完整检查器 ▾" if on else "完整检查器 ▸"
+		UiKit.apply_toggle(_full_btn, on)
+	if on:
+		_refresh_stats()
+
+
+func is_full_mode() -> bool:
+	return _full_on
+
+
+func _refresh_preset_card_styles(pid: String) -> void:
+	for k in _preset_cards.keys():
+		var b: Button = _preset_cards[k] as Button
+		if b == null:
+			continue
+		b.set_pressed_no_signal(str(k) == pid)
+		UiKit.apply_toggle(b, str(k) == pid)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 func _mk_label(text: String) -> Label:
@@ -370,6 +462,7 @@ func _sync_preset_options(preset_id: String) -> void:
 			if _right_preset_opt != null:
 				_right_preset_opt.select(i)
 	_updating_ui = false
+	_refresh_preset_card_styles(preset_id)
 
 
 func _on_preset_selected(preset_id: String, rebuild: bool = true) -> void:
@@ -809,7 +902,7 @@ func _set_status(text: String, is_error: bool) -> void:
 	_last_status = text
 	if _status_label != null:
 		_status_label.text = ("✗ " if is_error else "✓ ") + text
-		_status_label.add_theme_color_override("font_color", Color("#e08b7a") if is_error else Color("#9fc78a"))
+		_status_label.add_theme_color_override("font_color", UiKit.C_RED if is_error else UiKit.C_GREEN)
 	status_message.emit(text, is_error)
 
 

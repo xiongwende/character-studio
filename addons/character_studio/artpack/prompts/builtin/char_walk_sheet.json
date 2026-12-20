@@ -1,0 +1,31 @@
+{
+  "favorite": false,
+  "id": "char_walk_sheet",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "twisted legs, snake-like bending, sliding without stepping, feet fused together, mismatched facing direction, different character between frames, extra arms, motion blur, uneven frame spacing, text, watermark",
+  "negative_zh": "双腿扭成蛇形，脚不迈开只滑动，双脚粘连，朝向混乱，各帧角色不一致，多余手臂，运动模糊，帧距不均，文字水印",
+  "notes": "本插件的 3D→2D 烘焙器会按 6 帧/向 真实骨骼迈步生成图集；此卡用于外部图片模型生成或补帧参考，单帧须与角色立绘同一造型。",
+  "output": "",
+  "positive_en": "2D character walk cycle sprite sheet, {subject}, {style}, {view_layout}, six evenly spaced frames per row, clear alternating leg stride with knees bending, opposite arm swing, feet clearly separated in side view, subtle skirt and sleeve follow-through, consistent character design and scale, transparent background, each frame centered on same ground line",
+  "positive_zh": "2D 角色行走循环序列帧图集：{subject}，{style}，{view_layout}，每行 6 帧等距排布，双腿交替明显迈开、膝盖自然弯曲，手臂反向摆动，侧视双脚清楚分开，裙摆和袖口轻微跟随，各帧造型与比例一致，透明背景，每帧脚底对齐同一水平线",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "ahe",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "format": "PNG（RGBA 透明底）",
+    "frames": "每方向 6 帧；四方向共 4 行",
+    "size": "单格 ≥192×288（推荐 384×576）；整张图集不超过 8192px",
+    "fps": "步行 8 fps；待机 6 fps；小跑 10 fps"
+  },
+  "tags": ["角色", "行走图", "序列帧", "四向", "规范"],
+  "title": "角色行走图序列帧规范（四向 × 6 帧）",
+  "type": "角色",
+  "use": "外部图片模型生成行走图时的规范提示词：四向、每向 6 帧、脚要真实迈开而不是蛇形扭动。",
+  "variables": {
+    "style": {"label": "画风", "default": "国风 2.5D 厚涂，和角色立绘同笔触与配色"},
+    "subject": {"label": "角色", "default": "青绿襦裙少女阿禾，白围裙，发髻木簪"},
+    "view_layout": {"label": "方向排布", "default": "四行分别朝下、朝左、朝右、朝上，每行六帧"}
+  },
+  "version": "1.0.0"
+}

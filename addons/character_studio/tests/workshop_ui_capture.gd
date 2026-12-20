@@ -25,7 +25,9 @@ func _ready() -> void:
 		if args[i] == "--outdir" and i + 1 < args.size():
 			_outdir = args[i + 1]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_outdir))
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/stage_studio/exports"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/stage_studio/exports/stage"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/stage_studio/exports/prompts"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/stage_studio/exports/artpack"))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/stage_studio/presets"))
 	root = RootScript.new()
 	root.set("plugin_dir", "res://addons/character_studio")
@@ -178,10 +180,10 @@ func _run_logic() -> void:
 	var rendered: Dictionary = ap.call("programmatic_get_rendered", "char_guofeng_resident", {"subject": "提篮少女"})
 	_check(str(rendered.get("positive_zh", "")).find("提篮少女") >= 0 and str(rendered.get("positive_zh", "")).find("{subject}") < 0, "变量替换 {subject} 生效", str(rendered.get("positive_zh", "")).substr(0, 48))
 	_check(str(rendered.get("negative_zh", "")) != "" and str(rendered.get("positive_en", "")) != "", "中英正负四段渲染非空")
-	var md_res: Dictionary = ap.call("programmatic_export_prompts_md", "res://build/stage_studio/exports/guofeng_prompts.md")
-	var js_res: Dictionary = ap.call("programmatic_export_prompts_json", "res://build/stage_studio/exports/guofeng_prompts.json")
-	_check(bool(md_res.get("ok", false)) and FileAccess.file_exists("res://build/stage_studio/exports/guofeng_prompts.md"), "导出 Markdown", "count=%d" % int(md_res.get("count", 0)))
-	_check(bool(js_res.get("ok", false)) and FileAccess.file_exists("res://build/stage_studio/exports/guofeng_prompts.json"), "导出 JSON", "count=%d" % int(js_res.get("count", 0)))
+	var md_res: Dictionary = ap.call("programmatic_export_prompts_md", "res://build/stage_studio/exports/prompts/guofeng_prompts.md")
+	var js_res: Dictionary = ap.call("programmatic_export_prompts_json", "res://build/stage_studio/exports/prompts/guofeng_prompts.json")
+	_check(bool(md_res.get("ok", false)) and FileAccess.file_exists("res://build/stage_studio/exports/prompts/guofeng_prompts.md"), "导出 Markdown", "count=%d" % int(md_res.get("count", 0)))
+	_check(bool(js_res.get("ok", false)) and FileAccess.file_exists("res://build/stage_studio/exports/prompts/guofeng_prompts.json"), "导出 JSON", "count=%d" % int(js_res.get("count", 0)))
 	var before_user_cards: int = Prompts.load_cards().size()
 	var new_c: Dictionary = Prompts.new_card()
 	new_c["id"] = "test_user_card"
@@ -271,7 +273,7 @@ func _run_logic() -> void:
 	var pack0: Dictionary = ap.call("get_pack")
 	_check(not pack0.is_empty() and (pack0.get("files", []) as Array).size() >= 1, "默认加载示例包清单", "name=%s files=%d" % [str(pack0.get("name", "")), (pack0.get("files", []) as Array).size()])
 	ap.call("programmatic_validate_pack")
-	var exp_path := "res://build/stage_studio/exports/logic_pack_export.guofengpack.zip"
+	var exp_path := "res://build/stage_studio/exports/artpack/logic_pack_export.guofengpack.zip"
 	var exp_res: Dictionary = ap.call("programmatic_export_pack", exp_path)
 	_check(bool(exp_res.get("ok", false)) and FileAccess.file_exists(exp_path), "导出 .guofengpack.zip", "files=%d bytes=%d" % [int(exp_res.get("files", 0)), int(exp_res.get("bytes", 0))])
 	var files_before: int = (ap.call("get_pack").get("files", []) as Array).size()
@@ -323,13 +325,13 @@ func _run_logic() -> void:
 	# 导出 PNG 1920×1080
 	sp.call("_on_preset_selected", "morning")
 	await _frames(4)
-	var png_path := "res://build/stage_studio/exports/logic_stage_export.png"
+	var png_path := "res://build/stage_studio/exports/stage/logic_stage_export.png"
 	await sp.call("_export_png_async", png_path)
 	var png_img := Image.new()
 	var png_err := png_img.load(ProjectSettings.globalize_path(png_path)) if FileAccess.file_exists(png_path) else FAILED
 	_check(png_err == OK and png_img.get_width() == 1920 and png_img.get_height() == 1080, "导出静帧 PNG 1920×1080", "err=%d size=%dx%d status=%s" % [png_err, png_img.get_width(), png_img.get_height(), str(sp.get("_last_status"))])
 	# 保存 .tscn 并重新加载验证
-	var tscn_path := "res://build/stage_studio/exports/logic_stage.tscn"
+	var tscn_path := "res://build/stage_studio/exports/stage/logic_stage.tscn"
 	var save_t: Dictionary = sp.call("_save_tscn_to", tscn_path)
 	_check(bool(save_t.get("ok", false)) and FileAccess.file_exists(tscn_path), "保存舞台 .tscn", str(save_t.get("error", "")))
 	if FileAccess.file_exists(tscn_path):

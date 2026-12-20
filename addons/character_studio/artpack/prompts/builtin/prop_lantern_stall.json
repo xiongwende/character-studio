@@ -1,0 +1,32 @@
+{
+  "favorite": false,
+  "id": "prop_lantern_stall",
+  "license": "待登记（仅使用自有或可商用授权素材）",
+  "negative_en": "modern plastic, neon LED, cluttered background, perspective mismatch, cropped top or base, text watermark, logo, harsh black outline, broken symmetric structure",
+  "negative_zh": "现代塑料，霓虹 LED，背景杂乱，透视不一致，裁切顶部或底座，文字水印，logo，生硬黑描线，结构歪斜断裂",
+  "notes": "道具建筑卡可产出参考图，也可作为 Sculta 建模或外部图生 3D 的造型依据；输出透明底单件便于入槽。",
+  "output": "",
+  "positive_en": "game prop concept art, single isolated object, {prop}, {style}, {material}, {detail}, {view}, clean silhouette, three-quarter view matching 2.5D stage camera, transparent background, centered with full object uncropped",
+  "positive_zh": "游戏道具单体概念图：单件孤立物件，{prop}，{style}，{material}，{detail}，{view}，轮廓清晰，与 2.5D 舞台相机一致的四分之三视角，透明背景，居中完整不裁切",
+  "ref_image": "",
+  "result_image": "",
+  "slot": "paper_lantern",
+  "source": "CharacterStudio 内置配方",
+  "spec": {
+    "format": "PNG（RGBA 透明底）",
+    "size": "≥1024×1024",
+    "usage": "透明底单件，可登记到纸灯笼/茶摊/灯笼等道具与建筑槽位作参考"
+  },
+  "tags": ["道具", "建筑", "灯笼", "单体"],
+  "title": "国风节庆道具 / 小建筑单体",
+  "type": "道具",
+  "use": "出灯笼、茶摊、摊位、小牌坊等单体道具或小建筑参考图，构图按 2.5D 舞台视角统一。",
+  "variables": {
+    "detail": {"label": "细节", "default": "竹骨纸面、细木框、流苏、金漆纹样，旧化自然"},
+    "material": {"label": "材质", "default": "暖橙红宣纸、深色木构、黄铜小件"},
+    "prop": {"label": "道具主体", "default": "檐下悬挂的国风节庆红灯笼，带短流苏与木质挂钩"},
+    "style": {"label": "风格", "default": "国风 2.5D 厚涂，与江南水镇舞台同一画风"},
+    "view": {"label": "视角", "default": "略俯视四分之三视角，单品居中"}
+  },
+  "version": "1.0.0"
+}

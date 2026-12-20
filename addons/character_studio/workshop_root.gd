@@ -12,13 +12,22 @@ const StudioPanelScript := preload("res://addons/character_studio/studio_panel.g
 const StagePanelScript := preload("res://addons/character_studio/stage/stage_panel.gd")
 const ArtPackPanelScript := preload("res://addons/character_studio/artpack/artpack_panel.gd")
 const ScultaPanelScript := preload("res://addons/character_studio/sculta/sculta_panel.gd")
+const AiPanelScript := preload("res://addons/character_studio/ai/ai_panel.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 const CsToolLocator := preload("res://addons/character_studio/core/tool_locator.gd")
 const CsToolUpdateDialog := preload("res://addons/character_studio/core/tool_update_dialog.gd")
+const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 
 const PLUGIN_TITLE := "CharacterStudio · 国风 2.5D 工坊"
 var PLUGIN_VERSION: String = CsPaths.plugin_version()  # 单一版本源：运行时读 plugin.cfg
 const TAB_NAMES: Array[String] = ["角色工坊", "舞台工坊", "资源包·提示词", "建模·烘焙"]
+const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）"]
+const TAB_DESCRIPTIONS: Array[String] = [
+	"看已经做好的人物成品：转一转 3D 预览，播一下动作；想做新角色或行走图，左边去「建模·烘焙」。",
+	"用现成的云溪主街场景出图：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG。",
+	"管理素材槽、资源包和提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图；可选 AI 生成并回填结果）。",
+	"三个子页：① 3D 建模（选模板出模型和预览图）；② 3D→2D 烘焙（选角色，一键生成行走图，可播放预览）；③ 矢量设定（可选：画三视图 SVG → 导出 3D 输入图 → 导入 GLB 或本地模拟图生 3D）。不画矢量稿也能直接用 ①②。",
+]
 const ROLE_CHOICES: Array = [["ahe", "阿禾"], ["res_gu", "顾婶"]]
 
 var plugin_dir := "res://addons/character_studio"
@@ -30,11 +39,22 @@ var role_preview: SubViewport
 var role_preview_container: SubViewportContainer
 
 var _tab_buttons: Array[Button] = []
+var _nav_buttons: Array[Button] = []
 var _pages: Array[Control] = []
 var _active_tab := 0
 var _status_label: Label
 var _status_icon: Label
 var _status_box: PanelContainer
+var _page_title: Label
+var _page_desc: Label
+var _full_toggle: Button
+var _task_label: Label
+var _guide_overlay: Control
+var ai_panel: Control = null
+var _tech_dialog: AcceptDialog
+var _full_inspector := false
+var _syncing_full := false
+var _nav_hint: Label
 var _role_buttons: Dictionary = {}
 var _light_buttons: Dictionary = {}
 var _bg_buttons: Dictionary = {}
@@ -56,7 +76,7 @@ func _ready() -> void:
 	_ui_ready = true
 	_select_tab(0)
 	_select_role("ahe", true)
-	_set_status("国风 2.5D 工坊 v%s 已就绪：四页签可用（新增 建模·烘焙：Sculta 驱动 + 3D→2D 序列帧）。" % PLUGIN_VERSION, false)
+	_set_status("CharacterStudio v%s 已就绪：左边选工坊，右上角可打开使用指南；先在舞台工坊或建模·烘焙试一次。" % PLUGIN_VERSION, false)
 
 
 func _exit_tree() -> void:
@@ -131,72 +151,133 @@ func _install_theme() -> void:
 # ── 外壳 ─────────────────────────────────────────────────────
 
 func _build_ui() -> void:
-	var root := VBoxContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 4)
-	add_child(root)
+	var shell := HBoxContainer.new()
+	shell.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shell.add_theme_constant_override("separation", 0)
+	add_child(shell)
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	root.add_child(header)
-	var title := Label.new()
-	title.text = PLUGIN_TITLE
-	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Color("#d8c08a"))
-	header.add_child(title)
-	var ver := Label.new()
-	ver.text = "v" + PLUGIN_VERSION
-	ver.modulate = Color(1, 1, 1, 0.65)
-	header.add_child(ver)
-	header.add_child(_mk_spacer())
-	var group := ButtonGroup.new()
+	# ── 左侧模块导航 ──
+	var side_panel := PanelContainer.new()
+	side_panel.custom_minimum_size = Vector2(204, 0)
+	side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_panel.add_theme_stylebox_override("panel", UiKit.sb(UiKit.C_SIDEBAR, UiKit.C_BORDER_SOFT, 0, 0.0, 0.0))
+	shell.add_child(side_panel)
+	var side_margin := MarginContainer.new()
+	side_margin.add_theme_constant_override("margin_left", 12)
+	side_margin.add_theme_constant_override("margin_right", 10)
+	side_margin.add_theme_constant_override("margin_top", 14)
+	side_margin.add_theme_constant_override("margin_bottom", 10)
+	side_panel.add_child(side_margin)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 8)
+	side_margin.add_child(side)
+
+	var brand := UiKit.make_label("CharacterStudio", 16, UiKit.C_GOLD_HI)
+	side.add_child(brand)
+	side.add_child(UiKit.make_hint("国风 2.5D 工坊", 11, UiKit.C_MUTED))
+	var ver_chip := UiKit.make_chip("v%s · AI 可选" % PLUGIN_VERSION, "ok")
+	side.add_child(ver_chip)
+	side.add_child(UiKit.make_sep())
+	side.add_child(UiKit.make_label("工作台", 11, UiKit.C_MUTED))
+
+	var nav_group := ButtonGroup.new()
 	for i in range(TAB_NAMES.size()):
 		var b := Button.new()
-		b.text = TAB_NAMES[i]
+		b.text = "%s\n%s" % [TAB_NAMES[i], TAB_SUBTITLES[i]]
 		b.toggle_mode = true
-		b.button_group = group
-		b.custom_minimum_size = Vector2(150, 34)
+		b.button_group = nav_group
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 58)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = TAB_DESCRIPTIONS[i]
 		b.pressed.connect(_select_tab.bind(i))
-		header.add_child(b)
+		side.add_child(b)
 		_tab_buttons.append(b)
-		_apply_toggle_style(b, i == 0)
-	header.add_child(_mk_spacer())
-	var diag_btn := Button.new()
-	diag_btn.text = "工具自检"
-	diag_btn.tooltip_text = "检查 Node / Sculta / Hullyeah / BoneDry 是否存在、版本、sha256、许可与基线；支持检查更新、升级（校验+冒烟+备份）与回滚；可一键复制诊断信息"
+		_nav_buttons.append(b)
+		_apply_nav_style(b, i == 0)
+
+	var side_spacer := Control.new()
+	side_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(side_spacer)
+	side.add_child(UiKit.make_sep())
+	side.add_child(UiKit.make_hint("先选左边工坊，再按页面上的 ①②③ 点。\n找不到高级参数：点右上角【完整检查器】。", 11, UiKit.C_MUTED))
+	var ai_chip := UiKit.make_chip("AI 通用接口 · 已接入（可选）", "info")
+	ai_chip.tooltip_text = "B1 调用层（统一任务/进度/取消/重试/错误）+ B2 回填层（结果登记到提示词卡/资源槽）；不接 AI 也能用全部基础工坊"
+	side.add_child(ai_chip)
+
+	# ── 右侧：顶部栏 + 主内容 + 底部任务条 ──
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 0)
+	shell.add_child(right)
+
+	var top_bar := PanelContainer.new()
+	top_bar.add_theme_stylebox_override("panel", UiKit.sb(UiKit.C_PANEL, UiKit.C_BORDER_SOFT, 0, 10.0, 7.0))
+	right.add_child(top_bar)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	top_bar.add_child(top_row)
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 0)
+	top_row.add_child(title_box)
+	_page_title = UiKit.make_label(TAB_NAMES[0], 16, UiKit.C_GOLD_HI)
+	title_box.add_child(_page_title)
+	_page_desc = UiKit.make_hint(TAB_DESCRIPTIONS[0], 11, UiKit.C_MUTED)
+	_page_desc.clip_text = true
+	_page_desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_box.add_child(_page_desc)
+
+	var ai_btn := UiKit.make_btn("AI 生成", 32)
+	ai_btn.tooltip_text = "打开 AI 通用接口（可选）：文生图 / 图生图 / 提示词润色 → 结果登记到提示词卡结果图册，或写入资源槽"
+	ai_btn.pressed.connect(func(): open_ai_panel({}))
+	top_row.add_child(ai_btn)
+	_full_toggle = UiKit.make_toggle_btn("完整检查器 ▸", 32)
+	_full_toggle.tooltip_text = "展开当前工坊的完整检查器（灯光/镜头/脚本/高级参数/历史）；所有旧参数都保留在里面"
+	_full_toggle.toggled.connect(_on_full_toggle_toggled)
+	top_row.add_child(_full_toggle)
+	var guide_btn := UiKit.make_btn("使用指南", 32)
+	guide_btn.tooltip_text = "30 秒看懂四个工坊分别干什么、第一次从哪点"
+	guide_btn.pressed.connect(open_guide)
+	top_row.add_child(guide_btn)
+	var diag_btn := UiKit.make_btn("工具自检", 32)
+	diag_btn.tooltip_text = "检查 Node / Sculta / Hullyeah / BoneDry 是否存在、版本、sha256、许可与基线；支持检查更新、升级与回滚"
 	diag_btn.pressed.connect(_on_tool_diag_pressed)
-	header.add_child(diag_btn)
-	var hint := Label.new()
-	hint.text = "Sculta + Godot 3D 舞台 + 2D 序列帧 · 编辑器插件"
-	hint.modulate = Color(1, 1, 1, 0.55)
-	header.add_child(hint)
+	top_row.add_child(diag_btn)
 
 	var holder := PanelContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(holder)
+	holder.add_theme_stylebox_override("panel", UiKit.sb(UiKit.C_BG, UiKit.C_BORDER_SOFT, 0, 8.0, 8.0))
+	right.add_child(holder)
 	var page_stack := Control.new()
 	page_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.add_child(page_stack)
+
 	_pages.append(_build_role_page())
 	stage_panel = StagePanelScript.new()
 	stage_panel.name = "StageWorkshop"
-	stage_panel.status_message.connect(_set_status)
+	stage_panel.status_message.connect(_on_panel_status)
+	stage_panel.full_mode_changed.connect(_on_panel_full_mode_changed)
 	stage_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_pages.append(stage_panel)
 	artpack_panel = ArtPackPanelScript.new()
 	artpack_panel.name = "ArtPackWorkshop"
-	artpack_panel.status_message.connect(_set_status)
+	artpack_panel.status_message.connect(_on_panel_status)
 	artpack_panel.assets_changed.connect(_on_assets_changed)
+	artpack_panel.ai_generate_requested.connect(_on_ai_generate_requested)
 	artpack_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	artpack_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_pages.append(artpack_panel)
 	sculta_panel = ScultaPanelScript.new()
 	sculta_panel.name = "ScultaBakeWorkshop"
-	sculta_panel.status_message.connect(_set_status)
+	sculta_panel.status_message.connect(_on_panel_status)
 	sculta_panel.assets_changed.connect(_on_assets_changed)
+	sculta_panel.full_mode_changed.connect(_on_panel_full_mode_changed)
+	sculta_panel.request_open_ai.connect(_on_ai_generate_requested)
 	sculta_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sculta_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_pages.append(sculta_panel)
@@ -204,21 +285,126 @@ func _build_ui() -> void:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page_stack.add_child(p)
 
-	# 底部共用状态栏
+	# 底部任务条：状态人话 + 任务忙碌 + 技术详情
 	_status_box = PanelContainer.new()
-	root.add_child(_status_box)
+	_status_box.add_theme_stylebox_override("panel", UiKit.sb(UiKit.C_PANEL, UiKit.C_BORDER_SOFT, 0, 8.0, 5.0))
+	right.add_child(_status_box)
 	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 7)
 	_status_box.add_child(status_row)
 	_status_icon = Label.new()
 	_status_icon.text = "✓"
-	_status_icon.add_theme_color_override("font_color", Color("#9fc78a"))
+	_status_icon.add_theme_color_override("font_color", UiKit.C_GREEN)
 	status_row.add_child(_status_icon)
 	_status_label = Label.new()
 	_status_label.text = "就绪"
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
 	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_label.add_theme_font_size_override("font_size", 12)
 	status_row.add_child(_status_label)
+	_task_label = UiKit.make_label("任务：空闲", 11, UiKit.C_MUTED)
+	status_row.add_child(_task_label)
+	var tech_btn := UiKit.make_btn("技术详情", 26)
+	tech_btn.tooltip_text = "查看版本、当前工坊、输出路径和外部工具诊断（旧信息都放这里，不干扰日常操作）"
+	tech_btn.pressed.connect(_on_tech_details_pressed)
+	status_row.add_child(tech_btn)
+
+	_build_guide_overlay()
+	_build_ai_overlay()
+
+
+func _build_ai_overlay() -> void:
+	ai_panel = AiPanelScript.new()
+	ai_panel.name = "AiGenerateOverlay"
+	ai_panel.visible = false
+	ai_panel.z_index = 60
+	ai_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ai_panel.status_message.connect(_on_panel_status)
+	# 通用 3D 结果回填钩子：主壳负责把 AI 窗口与下游矢量资产接起来，AI 模块本身不依赖 vector3d。
+	if ai_panel.has_method("set_model_backfill_handler") and sculta_panel != null and sculta_panel.has_method("backfill_vector_model"):
+		ai_panel.call("set_model_backfill_handler", Callable(sculta_panel, "backfill_vector_model"))
+	add_child(ai_panel)
+
+
+func open_ai_panel(context: Dictionary = {}) -> void:
+	if ai_panel == null:
+		return
+	ai_panel.call("open_with_context", context, artpack_panel)
+
+
+func close_ai_panel() -> void:
+	if ai_panel != null:
+		ai_panel.call("close")
+
+
+func _on_ai_generate_requested(context: Dictionary) -> void:
+	open_ai_panel(context)
+
+
+func _on_panel_status(text: String, is_error: bool) -> void:
+	_set_status(text, is_error)
+
+
+func _build_guide_overlay() -> void:
+	_guide_overlay = Control.new()
+	_guide_overlay.name = "GuideOverlay"
+	_guide_overlay.visible = false
+	_guide_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_guide_overlay.z_index = 50
+	add_child(_guide_overlay)
+	_guide_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.035, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_guide_overlay.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var center := CenterContainer.new()
+	_guide_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var card := UiKit.make_panel(UiKit.C_PANEL, UiKit.C_GOLD_DIM, 12, 18.0)
+	card.custom_minimum_size = Vector2(640, 0)
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	card.add_child(box)
+
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := UiKit.make_label("30 秒看懂这个插件", 19, UiKit.C_GOLD_HI)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close_x := UiKit.make_btn("关闭 ✕", 28)
+	close_x.pressed.connect(close_guide)
+	head.add_child(close_x)
+	box.add_child(UiKit.make_hint("不用记参数。先看每个工坊是干什么的，再按页面上的 ①②③ 点就行。", 12))
+
+	box.add_child(UiKit.make_section("四个工坊，各管一件事"))
+	box.add_child(UiKit.make_label("•  角色工坊：看已经做好的人物成品，转一转 3D 预览、播动作。", 13, UiKit.C_TEXT, true))
+	box.add_child(UiKit.make_label("•  舞台工坊：用现成的「云溪主街」场景，选个气氛，导出 1920×1080 截图。", 13, UiKit.C_TEXT, true))
+	box.add_child(UiKit.make_label("•  资源包·提示词：存素材、存提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图，可选 AI 生成）。", 13, UiKit.C_TEXT, true))
+	box.add_child(UiKit.make_label("•  建模·烘焙：三个子页——① 3D 建模；② 3D→2D 烘焙（行走图）；③ 矢量设定（可选：三视图 SVG → 3D 输入图 → GLB / 本地模拟图生 3D）。不做矢量稿也能直接用 ①②。", 13, UiKit.C_TEXT, true))
+
+	box.add_child(UiKit.make_sep())
+	box.add_child(UiKit.make_section("第一次用，从这两条开始"))
+	box.add_child(UiKit.make_label("1）想出一张场景图：左边点【舞台工坊】→ ① 选晨雾 / 黄昏 / 雨夜 → ② 看中间大图 → ③ 点【导出 PNG】。", 13, UiKit.C_TEXT_HI, true))
+	box.add_child(UiKit.make_label("2）想要一张行走图：左边点【建模·烘焙】→【② 3D→2D 烘焙】→ ① 选阿禾或顾婶 → ② 选清晰度 → ③ 点【一键生成行走图】。", 13, UiKit.C_TEXT_HI, true))
+	box.add_child(UiKit.make_label("3）可选：想用矢量稿做 3D 模型：左边点【建模·烘焙】→【③ 矢量设定（可选）】→ ① 新建人物/物件并生成空白模板 → 在矢量软件画好三视图后导入 SVG → ② 导出 3D 输入图 → ③ 导入外部 GLB 或点【AI 图生 3D（本地模拟器）】。", 13, UiKit.C_TEXT_HI, true))
+
+	box.add_child(UiKit.make_sep())
+	box.add_child(UiKit.make_hint("找不到灯光、镜头、脚本、高级参数？点右上角【完整检查器】——旧功能一个没删，只是默认收起来了。", 12, UiKit.C_GOLD_HI))
+
+	var foot := HBoxContainer.new()
+	box.add_child(foot)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(spacer)
+	var ok_btn := UiKit.make_primary_btn("知道了，开始用", 36)
+	ok_btn.pressed.connect(close_guide)
+	foot.add_child(ok_btn)
 
 
 func _mk_spacer() -> Control:
@@ -227,26 +413,153 @@ func _mk_spacer() -> Control:
 	return c
 
 
+func _apply_nav_style(btn: Button, active: bool) -> void:
+	var bg := Color("#2b3a31") if active else Color(0, 0, 0, 0)
+	var border := UiKit.C_GOLD if active else Color(0, 0, 0, 0)
+	var sb := UiKit.sb(bg, border, 8, 10.0, 8.0)
+	if active:
+		sb.border_width_left = 3
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	var hover := UiKit.sb(Color("#222e27"), UiKit.C_BORDER_SOFT, 8, 10.0, 8.0)
+	var pressed := UiKit.sb(Color("#2b3a31"), UiKit.C_GOLD, 8, 10.0, 8.0)
+	if active:
+		pressed.border_width_left = 3
+		pressed.border_width_top = 0
+		pressed.border_width_right = 0
+		pressed.border_width_bottom = 0
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", sb)
+	btn.add_theme_color_override("font_color", UiKit.C_GOLD_HI if active else UiKit.C_TEXT)
+	btn.add_theme_color_override("font_hover_color", UiKit.C_GOLD_HI)
+	btn.add_theme_color_override("font_pressed_color", UiKit.C_GOLD_HI)
+	btn.add_theme_color_override("font_focus_color", UiKit.C_GOLD_HI)
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _on_full_toggle_toggled(on: bool) -> void:
+	if _syncing_full:
+		return
+	set_full_inspector(on, true)
+
+
+func _on_panel_full_mode_changed(on: bool) -> void:
+	_reflect_full_toggle(on)
+
+
+func _reflect_full_toggle(on: bool) -> void:
+	_full_inspector = on
+	if _full_toggle == null:
+		return
+	_syncing_full = true
+	_full_toggle.set_pressed_no_signal(on)
+	_full_toggle.text = "收起完整检查器 ▾" if on else "完整检查器 ▸"
+	UiKit.apply_toggle(_full_toggle, on)
+	_syncing_full = false
+
+
+func set_full_inspector(on: bool, apply_to_panel: bool = true) -> void:
+	_reflect_full_toggle(on)
+	if not apply_to_panel:
+		return
+	if _active_tab == 1 and stage_panel != null and stage_panel.has_method("set_full_mode"):
+		stage_panel.call("set_full_mode", on)
+	elif _active_tab == 3 and sculta_panel != null and sculta_panel.has_method("set_full_mode"):
+		sculta_panel.call("set_full_mode", on)
+
+
+func is_full_inspector() -> bool:
+	return _full_inspector
+
+
+func open_guide() -> void:
+	if _guide_overlay == null:
+		_build_guide_overlay()
+	if _guide_overlay != null:
+		_guide_overlay.visible = true
+		_guide_overlay.move_to_front()
+
+
+func close_guide() -> void:
+	if _guide_overlay != null:
+		_guide_overlay.visible = false
+
+
+func is_guide_open() -> bool:
+	return _guide_overlay != null and _guide_overlay.visible
+
+
+func get_guide_text() -> String:
+	return "四个工坊：角色工坊看成品；舞台工坊选气氛导出 PNG；资源包·提示词存素材和提示词卡；建模·烘焙有三个子页：① 3D 建模 ② 3D→2D 烘焙（行走图） ③ 矢量设定（可选）：三视图 SVG → 3D 输入图 → GLB 模型；不做也能直接用 ①②。找不到高级参数点右上角【完整检查器】。"
+
+
+func _ensure_tech_dialog() -> void:
+	if _tech_dialog != null and is_instance_valid(_tech_dialog):
+		return
+	var d := AcceptDialog.new()
+	d.title = "技术详情"
+	d.ok_button_text = "关闭"
+	d.min_size = Vector2i(720, 460)
+	add_child(d)
+	_tech_dialog = d
+
+
+func _on_tech_details_pressed() -> void:
+	_ensure_tech_dialog()
+	var cur_tab := TAB_NAMES[clampi(_active_tab, 0, TAB_NAMES.size() - 1)]
+	var lines: Array[String] = [
+		"CharacterStudio v%s（v2.6.1：三维审查修复——矢量设定明确为可选且排在 3D 建模 / 烘焙之后；坏 SVG 不再覆盖旧稿与导出图；GLB 真正解析校验；AI 图生 3D 固定本地模拟器并防重复点击；AI 窗口 3D 结果自动登记回矢量资产；资产可改名/二次确认删除；任务类型标签单一来源）" % PLUGIN_VERSION,
+		"当前工坊：%s" % cur_tab,
+		"完整检查器：%s" % ("展开" if _full_inspector else "收起"),
+		"窗口：%dx%d" % [int(size.x), int(size.y)],
+		"舞台导出：res://build/stage_studio/exports/stage/",
+		"建模导出：res://build/stage_studio/exports/sculta/",
+		"烘焙导出：res://build/stage_studio/sprite_bake/",
+		"",
+		"—— 工具诊断 ——",
+		get_tool_diag_text(),
+	]
+	_tech_dialog.dialog_text = "\n".join(lines)
+	_tech_dialog.popup_centered(Vector2i(780, 520))
+	_set_status("已打开技术详情：版本、当前工坊、输出路径和工具诊断都在弹窗里", false)
+
+
 func _select_tab(index: int) -> void:
 	_active_tab = clampi(index, 0, _pages.size() - 1)
 	for i in range(_pages.size()):
 		_pages[i].visible = i == _active_tab
 		_tab_buttons[i].set_pressed_no_signal(i == _active_tab)
-		_apply_toggle_style(_tab_buttons[i], i == _active_tab)
+		_apply_nav_style(_tab_buttons[i], i == _active_tab)
+	if _page_title != null:
+		_page_title.text = TAB_NAMES[_active_tab]
+		_page_desc.text = TAB_DESCRIPTIONS[_active_tab]
+	if _full_toggle != null:
+		var can_full := _active_tab == 1 or _active_tab == 3
+		_full_toggle.disabled = not can_full
+		_full_toggle.tooltip_text = "展开当前工坊的完整检查器（灯光/镜头/脚本/高级参数/历史）；旧参数全部保留" if can_full else "当前工坊还没有完整检查器（角色工坊保留原三栏；资源包·提示词将在 T4 改造）"
+		if _active_tab == 1 and stage_panel != null and stage_panel.has_method("is_full_mode"):
+			_reflect_full_toggle(bool(stage_panel.call("is_full_mode")))
+		elif _active_tab == 3 and sculta_panel != null and sculta_panel.has_method("is_full_mode"):
+			_reflect_full_toggle(bool(sculta_panel.call("is_full_mode")))
 	if role_preview != null:
 		role_preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _active_tab == 0 else SubViewport.UPDATE_DISABLED
 	if _active_tab == 0:
+		if legacy_panel != null and legacy_panel.has_method("refresh_summary"):
+			legacy_panel.call("refresh_summary", false)
 		_sync_legacy_role()
-		_set_status("角色工坊：选择角色查看 3D 中模与动作预览", false)
+		_set_status("角色工坊：左边看成品汇总；复杂制作请去「建模·烘焙」", false)
 	elif _active_tab == 1:
 		if stage_panel != null and stage_panel.has_method("_refresh_stats"):
 			stage_panel.call_deferred("_refresh_stats")
-		_set_status("舞台工坊：切换光照预设、调整镜头并实拍 1920×1080 截图", false)
+		_set_status("舞台工坊：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG", false)
 	elif _active_tab == 2:
-		_set_status("资源包 · 提示词：管理素材槽位、.guofengpack 资源包与配方卡", false)
+		_set_status("资源包·提示词：管理素材槽位、.guofengpack 资源包与提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图，可选 AI 生成）", false)
 	else:
-		_set_status("建模·烘焙：Sculta 模板 → GLB/PNG/碰撞壳，或 3D 模型 → 2D 行走图与序列帧", false)
-
+		_set_status("建模·烘焙：① 3D 建模；② 3D→2D 烘焙（行走图）；③ 矢量设定（可选，三视图出 3D 输入图/模型）。不做矢量稿也能直接用 ①②", false)
 
 # ── 角色工坊页 ───────────────────────────────────────────────
 
@@ -264,6 +577,7 @@ func _build_role_page() -> Control:
 	legacy_panel.plugin_dir = plugin_dir
 	legacy_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	legacy_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	legacy_panel.request_bake_workshop.connect(_on_request_bake_workshop)
 	legacy_wrap.add_child(legacy_panel)
 
 	var right := VBoxContainer.new()
@@ -536,9 +850,18 @@ func _sync_legacy_role() -> void:
 func _on_assets_changed() -> void:
 	if stage_panel != null and is_instance_valid(stage_panel):
 		stage_panel.call("reload_after_asset_change")
+	if legacy_panel != null and legacy_panel.has_method("refresh_summary"):
+		legacy_panel.call("refresh_summary", false)
 	if role_preview != null and is_instance_valid(role_preview):
 		_select_role(_current_role, false)
 	_set_status("资源槽/资源包已更新：舞台与角色预览已重新加载", false)
+
+
+func _on_request_bake_workshop(role_id: String) -> void:
+	_select_tab(3)
+	if sculta_panel != null and sculta_panel.has_method("open_for_role"):
+		sculta_panel.call("open_for_role", role_id)
+	_set_status("已从角色工坊跳到建模·烘焙：%s（可继续调整参数并重新烘焙）" % role_id, false)
 
 
 # ── 工具自检 / 版本更新（v2.3） ──────────────────────────────────
@@ -575,9 +898,20 @@ func _set_status(text: String, is_error: bool = false) -> void:
 		return
 	_status_icon.text = "✗" if is_error else "✓"
 	_status_label.text = text
-	var col := Color("#e08b7a") if is_error else Color("#9fc78a")
+	var col := UiKit.C_RED if is_error else UiKit.C_GREEN
 	_status_icon.add_theme_color_override("font_color", col)
-	_status_label.add_theme_color_override("font_color", col if is_error else Color(0.92, 0.92, 0.88))
+	_status_label.add_theme_color_override("font_color", col if is_error else UiKit.C_TEXT)
+	if _task_label != null:
+		var busy := (not is_error) and (text.find("中：") >= 0 or text.find("正在") >= 0 or text.find("中 …") >= 0 or text.find("…") >= 0 and text.find("已") < 0)
+		if is_error:
+			_task_label.text = "任务：失败"
+			_task_label.add_theme_color_override("font_color", UiKit.C_RED)
+		elif busy:
+			_task_label.text = "任务：进行中"
+			_task_label.add_theme_color_override("font_color", UiKit.C_GOLD_HI)
+		else:
+			_task_label.text = "任务：空闲"
+			_task_label.add_theme_color_override("font_color", UiKit.C_MUTED)
 
 
 func _process(_delta: float) -> void:
