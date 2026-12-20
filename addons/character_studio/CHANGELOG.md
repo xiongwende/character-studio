@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v2.4.0（2026-12-20）· 角色成品汇总 + 角色工坊动态画布 + 建模·烘焙折叠与新尺寸
+
+- **保留与取舍**：按用户确认“保留角色工坊 UI 设计、保留建模·烘焙全部功能”，不删旧 64×96 模板/动作树/脚圈/模板校验/rig-gen 命令，不删烘焙页任何控件/队列/历史/回退；只把角色工坊升级为“成品汇总前台 + 旧模板兼容区”，把建模·烘焙不常用项折叠，并新增更大/自定义单格。
+- **角色成品汇总索引 `core/character_summary.gd`**：新增只读扫描器（schema 1），输出 `assets/art/character_studio_bake/index.json`；扫描 `build/stage_studio/sprite_bake/<role>/` 与 `assets/art/character_studio_bake/<role>/` 的 manifest/frames_meta/各方向图集/SpriteFrames/预览场景以及 `roles/`+`templates/` 旧模板；字段含来源路线、风格、单格/锚点/方向、动作（含解析出的图集行号 row）、各向帧数、产物齐全度、rig_ready、validation{ok,issues,warnings} 与 legacy_roles；`rebuild` / `load_index` / `load_or_build` / `write_index` / `find_role` / `summary_text`；坏索引或缺失时自动重扫重写；仅 manifest 缺 frames_meta 时按 `atlas_layout` 或规范行序（idle/walk/run）兜底，避免 JSON 字母序导致 walk/run 行错位。
+- **角色工坊 UI `studio_panel.gd`**：左栏改为目录树（`▣ 成品汇总（N）` + `▣ 旧版 2D 模板（N）`，节点文本带名称/来源/单格尺寸，异常标 `· 异常`，tooltip 给出路径/路线）+ 动作树；中栏动态画布按当前单格实际尺寸自适应（`适应窗口` 上限 4×，旧 64×96 仍 256×384 4×；`100%`/`−`/`＋` 手动缩放 10%–800%；大画布网格抽稀），保留播放/单步/变速/锚点脚圈，按汇总 `row` 切 `AtlasTexture.region`；右栏成品模式显示角色/画布/动作统计/来源/烘焙时间/manifest+frames_meta+SpriteFrames+预览场景齐全度/当前精灵表/校验结果与 warnings，旧模板模式保持原模板与四向校验报告；新增【去建模·烘焙继续制作 →】（发 `request_bake_workshop(role_id)`）与【刷新汇总并重新校验】；旧 rig-gen 命令按钮在旧模板模式可用、成品模式置灰。
+- **主壳 `workshop_root.gd`**：页 0 连接 `request_bake_workshop` → 切到建模·烘焙页并调用 `sculta_panel.open_for_role(role_id)`；切入页 0 或 `assets_changed` 时刷新汇总；页 0 状态栏文案更新；顶栏就绪文案更新为 v2.4 特性。
+- **烘焙页 `sculta_panel.gd`**：常用区保留角色/真骨骼绑定/单格/方向/风格/图集预估/真骨骼开关/Auto-fit/主操作按钮/结果栏；新增 `▸ 高级参数（边距 / 超采样 / 相机与灯光 / 逐动作帧数 / 规格说明）` 与 `▸ 批量队列 / 运行说明 / 烘焙历史` 两个默认折叠区，原控件、队列按钮、历史回退、说明全部保留在折叠区内；新增 `open_for_role(role_id)`（切烘焙子页 + 选角色）与 `refresh_character_summary()`；烘焙成功/真骨骼绑定/烘焙回退/队列成功结束由 `sculta_panel.gd` 自动刷新汇总索引；主壳 `assets_changed` 与切回角色工坊页时重读索引刷新目录树；单格下拉新增 `超大 384×576`、`特大 512×768`、`自定义…`（宽 64–512、高 64–768，`Vector2i`）；新增实时图集尺寸预估（每向宽=单格宽×最多帧数，高=单格高×动作数，显示方向张数与 8192px 上限），超限红字提示，`run_bake()` 超限提前拒绝（不进入渲染、不产生快照/产物）；为动作勾选/帧数/方向变化接入预估更新。
+- **烘焙器 `bake3d/sprite_baker.gd`**：`CELL_PRESETS` 新增 `xl=384×576`、`xxl=512×768`；`resolve_config` 对自定义 `Vector2i` 正确标记 `cell_preset="custom"`（命中预设仍取预设名），继续 clamp 到 64–512 × 64–768。
+- **版本与测试清单**：`plugin.cfg` 版本与描述升 `2.4.0`；`SPRINT_VERSION` 同步；`tests/v22_feature_test.gd` 版本与 generator 断言同步 2.4.0；`compile_check.gd` 加入 `core/character_summary.gd`（35 项）。
+- **测试与证据**：新增 `tests/character_summary_test.gd/.tscn`：1280×720 与 1920×1080 均 **117 PASS / 0 FAIL**（EXIT=0，各 5 张实窗截图 `ui_role_summary_baked/legacy.png`、`ui_bake_common_collapsed/advanced_expanded/more_expanded.png`）；首轮 112 PASS / 5 FAIL（TreeItem 误用 `.text` 属性导致目录树 4 项失败 + 测试写错旧按钮名 1 项），修为 `set_text/get_text` 与 `_btn_open_dir` 后复跑全过，失败日志保留。`compile_check` **35/35**。
+- **回归**：`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败为既有队列主线程最大帧间隔断言 1579ms 对 <1500ms，未改阈值）；`tool_update_test` 1280×720 **98 PASS / 0 FAIL**；`artpack_dir_test` **66 PASS / 0 FAIL**；主工程 `build-and-test.cmd` 首轮 573/574（`project.godot` 缺 `window/stretch/aspect="keep"`、`window/handheld/orientation=0`，补回后复跑 **574 通过 / 0 失败 / 0 跳过**，两条日志保留）。
+- **打包**：`python tools/package_character_studio.py` → `dist/character-studio-v2.4.0.zip`（320 文件，禁词扫描通过；字节数/SHA-256 与 F/E 备份留档见执行记录 docs/12 与备份 README）。
+- **如实边界**：新大尺寸/自定义单格本轮验证的是 Baker 配置解析/夹取、面板选项/预估/超限拒绝，未以真实角色跑一整轮 384×576/512×768 烘焙；汇总索引不搬文件、不修复缺失产物；动态画布 4× 上限仅针对适应窗口，手动缩放可到 800%。
+
 ## v2.3.0（2026-12-20）· 外部工具自动更新（P0/P1）+ 统一适配器起步（P2）
 
 - **清单 schema 2**：`tools_manifest.json` 升级为 schema 2（保留旧基线/许可/来源字段）：`node` 为 `notify_only`；`sculta` 接 npm `sculta-3d` latest（tgz + shasum）；`hullyeah`、`bonedry` 接 GitHub Release 最新稳定版（zip + `digest` sha256，按资产正则选 Windows 包）；每个工具配置 `install_dir` / `legacy_dirs` / `binary_rel` / 许可 / 冒烟命令；全局 `update` 配置默认模式 `notify`、stable 通道、staging/backup 根目录与 `user://character_studio_tool_updates.json` 状态文件。

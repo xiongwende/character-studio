@@ -2,6 +2,7 @@
 extends Control
 const CsJobQueue := preload("res://addons/character_studio/core/job_queue.gd")
 const CsModelHistory := preload("res://addons/character_studio/core/model_history.gd")
+const CsCharacterSummary := preload("res://addons/character_studio/core/character_summary.gd")
 const RoleRigBridge := preload("res://addons/character_studio/rig3d/role_rig_bridge.gd")
 ## CharacterStudio v2.1 · 建模·烘焙工坊面板
 ## 两个子页：
@@ -39,6 +40,14 @@ var _btn_open_dir: Button
 var _baker = null
 # v2.2：烘焙参数 / 真骨骼 / 队列 / 历史回退
 var _bake_cell_opt: OptionButton
+var _bake_custom_row: HBoxContainer
+var _bake_custom_w_spin: SpinBox
+var _bake_custom_h_spin: SpinBox
+var _bake_cell_hint: Label
+var _bake_advanced_btn: Button
+var _bake_advanced_box: VBoxContainer
+var _bake_more_btn: Button
+var _bake_more_box: VBoxContainer
 var _bake_dirs_opt: OptionButton
 var _bake_style_opt: OptionButton
 var _bake_use_rig_chk: CheckBox
@@ -335,13 +344,18 @@ func _build_bake_page() -> Control:
 	_bake_cell_opt.add_item("小 128×192", 0)
 	_bake_cell_opt.add_item("标准 192×288（默认）", 1)
 	_bake_cell_opt.add_item("大 256×384", 2)
+	_bake_cell_opt.add_item("超大 384×576", 3)
+	_bake_cell_opt.add_item("特大 512×768", 4)
+	_bake_cell_opt.add_item("自定义…", 5)
 	_bake_cell_opt.select(1)
-	_bake_cell_opt.tooltip_text = "单格像素尺寸（列×行）；标准 192×288 与 assets/art/npc3d 序列帧同规格"
+	_bake_cell_opt.tooltip_text = "单格像素尺寸（列×行）；标准 192×288 与 assets/art/npc3d 序列帧同规格；自定义范围 64–512 × 64–768"
+	_bake_cell_opt.item_selected.connect(func(_i: int): _on_bake_cell_changed())
 	prow1.add_child(_bake_cell_opt)
 	var l_dir := Label.new(); l_dir.text = "方向"; prow1.add_child(l_dir)
 	_bake_dirs_opt = OptionButton.new()
 	_bake_dirs_opt.add_item("4 向（down/left/right/up）", 0)
 	_bake_dirs_opt.add_item("8 向（含对角）", 1)
+	_bake_dirs_opt.item_selected.connect(func(_i: int): _update_bake_cell_hint())
 	prow1.add_child(_bake_dirs_opt)
 	var l_style := Label.new(); l_style.text = "风格"; prow1.add_child(l_style)
 	_bake_style_opt = OptionButton.new()
@@ -349,6 +363,29 @@ func _build_bake_page() -> Control:
 	_bake_style_opt.add_item("像素 pixel（低清+最近邻）", 1)
 	_bake_style_opt.tooltip_text = "像素风=按 1/6 分辨率渲染后最近邻放大并关抗锯齿（思路借鉴 Godot Pixel Renderer MIT，未复制代码）"
 	prow1.add_child(_bake_style_opt)
+
+	# 自定义单格宽高（只有“自定义…”选中时显示）
+	_bake_custom_row = HBoxContainer.new()
+	_bake_custom_row.add_theme_constant_override("separation", 6)
+	_bake_custom_row.visible = false
+	left.add_child(_bake_custom_row)
+	var l_cw := Label.new(); l_cw.text = "自定义宽"; _bake_custom_row.add_child(l_cw)
+	_bake_custom_w_spin = _mk_spin(64, 512, 1, 192)
+	_bake_custom_w_spin.custom_minimum_size = Vector2(70, 0)
+	_bake_custom_w_spin.value_changed.connect(func(_v): _update_bake_cell_hint())
+	_bake_custom_row.add_child(_bake_custom_w_spin)
+	var l_x := Label.new(); l_x.text = "× 高"; _bake_custom_row.add_child(l_x)
+	_bake_custom_h_spin = _mk_spin(64, 768, 1, 288)
+	_bake_custom_h_spin.custom_minimum_size = Vector2(70, 0)
+	_bake_custom_h_spin.value_changed.connect(func(_v): _update_bake_cell_hint())
+	_bake_custom_row.add_child(_bake_custom_h_spin)
+	var l_px := Label.new(); l_px.text = "px（64–512 × 64–768）"; _bake_custom_row.add_child(l_px)
+
+	_bake_cell_hint = Label.new()
+	_bake_cell_hint.text = "图集预估：—"
+	_bake_cell_hint.add_theme_font_size_override("font_size", 11)
+	_bake_cell_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(_bake_cell_hint)
 
 	var prow2 := HFlowContainer.new()
 	prow2.add_theme_constant_override("h_separation", 8)
@@ -364,10 +401,25 @@ func _build_bake_page() -> Control:
 	_bake_autofit_chk.button_pressed = true
 	prow2.add_child(_bake_autofit_chk)
 
+	# ── 高级参数折叠（默认收起，控件与功能全部保留）──
+	_bake_advanced_btn = Button.new()
+	_bake_advanced_btn.text = "▸ 高级参数（边距 / 超采样 / 相机与灯光 / 逐动作帧数 / 规格说明）"
+	_bake_advanced_btn.toggle_mode = true
+	_bake_advanced_btn.button_pressed = false
+	_bake_advanced_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_bake_advanced_btn.tooltip_text = "展开后是原有全部高级烘焙参数；默认收起只为减少常用区干扰，不删除任何功能"
+	_bake_advanced_btn.toggled.connect(_on_bake_advanced_toggled)
+	left.add_child(_bake_advanced_btn)
+	_bake_advanced_box = VBoxContainer.new()
+	_bake_advanced_box.visible = false
+	_bake_advanced_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bake_advanced_box.add_theme_constant_override("separation", 5)
+	left.add_child(_bake_advanced_box)
+
 	var prow3 := HFlowContainer.new()
 	prow3.add_theme_constant_override("h_separation", 8)
 	prow3.add_theme_constant_override("v_separation", 4)
-	left.add_child(prow3)
+	_bake_advanced_box.add_child(prow3)
 	var l_m := Label.new(); l_m.text = "边距%"; prow3.add_child(l_m)
 	_bake_margin_spin = _mk_spin(0.0, 0.3, 0.01, 0.10)
 	prow3.add_child(_bake_margin_spin)
@@ -387,17 +439,19 @@ func _build_bake_page() -> Control:
 	# ── 动作与逐动作帧数 / fps ──
 	var row_a := HBoxContainer.new()
 	row_a.add_theme_constant_override("separation", 6)
-	left.add_child(row_a)
+	_bake_advanced_box.add_child(row_a)
 	for a in BakerScript.ACTIONS:
 		var aid := str(a["id"])
 		var cb := CheckBox.new()
 		cb.text = "%s" % str(a["label"])
 		cb.button_pressed = true
+		cb.toggled.connect(func(_on: bool): _update_bake_cell_hint())
 		row_a.add_child(cb)
 		_action_checks[aid] = cb
 		var fl := Label.new(); fl.text = "帧"; row_a.add_child(fl)
 		var fsb := _mk_spin(1, 24, 1, int(a["frames"]))
 		fsb.custom_minimum_size = Vector2(54, 0)
+		fsb.value_changed.connect(func(_v: float): _update_bake_cell_hint())
 		row_a.add_child(fsb)
 		_bake_frames[aid] = fsb
 		var pl := Label.new(); pl.text = "fps"; row_a.add_child(pl)
@@ -407,17 +461,17 @@ func _build_bake_page() -> Control:
 		_bake_fps[aid] = psb
 
 	var spec := Label.new()
-	spec.text = "默认规格：单格 192×288 · 4 向 · 厚涂 · 待机4帧/6fps、行走6帧/8fps、小跑6帧/12fps，3× 超采样后降采样、透明底；图集宽高超过 8192px 时拒绝并提示减小单格/帧数/方向。"
+	spec.text = "默认规格：单格 192×288 · 4 向 · 厚涂 · 待机4帧/6fps、行走6帧/8fps、小跑6帧/12fps，3× 超采样后降采样、透明底；可选 384×576、512×768 或自定义 64–512 × 64–768；图集宽高超过 8192px 时拒绝并提示减小单格/帧数/方向。"
 	spec.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	spec.add_theme_font_size_override("font_size", 11)
 	spec.modulate = Color(1, 1, 1, 0.72)
-	left.add_child(spec)
+	_bake_advanced_box.add_child(spec)
 	var spec2 := Label.new()
 	spec2.text = "每个角色产出：build/stage_studio/sprite_bake/<role>/（图集、横条、逐帧 PNG、still、walk_preview、manifest.json、<role>.tres、<role>_preview.tscn、frames_meta.json）+ assets/art/character_studio_bake/<role>/（Godot 可直接 ResourceLoader.load 的图集 + SpriteFrames + 预览场景）。"
 	spec2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	spec2.add_theme_font_size_override("font_size", 11)
 	spec2.modulate = Color(1, 1, 1, 0.72)
-	left.add_child(spec2)
+	_bake_advanced_box.add_child(spec2)
 
 	var row_b := HFlowContainer.new()
 	row_b.add_theme_constant_override("h_separation", 6)
@@ -446,17 +500,36 @@ func _build_bake_page() -> Control:
 	_btn_bonedry.pressed.connect(_on_bonedry_pressed)
 	row_b.add_child(_btn_bonedry)
 
+	_bake_result = Label.new()
+	_bake_result.text = "尚未烘焙。"
+	_bake_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bake_result.add_theme_font_size_override("font_size", 12)
+	left.add_child(_bake_result)
+
+	# ── 批量与历史折叠（默认收起；队列/说明/历史/回退全部保留）──
+	_bake_more_btn = Button.new()
+	_bake_more_btn.text = "▸ 批量队列 / 运行说明 / 烘焙历史（展开）"
+	_bake_more_btn.toggle_mode = true
+	_bake_more_btn.button_pressed = false
+	_bake_more_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_bake_more_btn.toggled.connect(_on_bake_more_toggled)
+	left.add_child(_bake_more_btn)
+	_bake_more_box = VBoxContainer.new()
+	_bake_more_box.visible = false
+	_bake_more_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bake_more_box.add_theme_constant_override("separation", 5)
+	left.add_child(_bake_more_box)
 	# ── 批量队列 ──
-	left.add_child(HSeparator.new())
+	_bake_more_box.add_child(HSeparator.new())
 	var qh := Label.new()
 	qh.text = "批量队列（串行 · 失败隔离 · 报告落盘 build/stage_studio/jobs/）"
 	qh.add_theme_font_size_override("font_size", 13)
 	qh.add_theme_color_override("font_color", Color("#d8c08a"))
-	left.add_child(qh)
+	_bake_more_box.add_child(qh)
 	var qrow := HFlowContainer.new()
 	qrow.add_theme_constant_override("h_separation", 6)
 	qrow.add_theme_constant_override("v_separation", 4)
-	left.add_child(qrow)
+	_bake_more_box.add_child(qrow)
 	_q_chk_rig = CheckBox.new(); _q_chk_rig.text = "当前角色真骨骼绑定"; _q_chk_rig.button_pressed = false
 	qrow.add_child(_q_chk_rig)
 	_q_chk_bake = CheckBox.new(); _q_chk_bake.text = "当前角色烘焙"; _q_chk_bake.button_pressed = true
@@ -466,7 +539,7 @@ func _build_bake_page() -> Control:
 	var qrow2 := HFlowContainer.new()
 	qrow2.add_theme_constant_override("h_separation", 6)
 	qrow2.add_theme_constant_override("v_separation", 4)
-	left.add_child(qrow2)
+	_bake_more_box.add_child(qrow2)
 	_btn_queue_add = Button.new()
 	_btn_queue_add.text = "按勾选加入队列"
 	_btn_queue_add.pressed.connect(_on_queue_add_pressed)
@@ -488,28 +561,22 @@ func _build_bake_page() -> Control:
 	_queue_label.add_theme_font_size_override("font_size", 11)
 	_queue_label.modulate = Color(0.82, 0.90, 0.82)
 	_queue_label.text = "队列空闲。"
-	left.add_child(_queue_label)
+	_bake_more_box.add_child(_queue_label)
 
-	left.add_child(HSeparator.new())
+	_bake_more_box.add_child(HSeparator.new())
 	_bake_note = Label.new()
 	_bake_note.text = "源路线说明：检测到 <role>_rigged.godot.glb 时走真骨骼逐帧 seek（BoneDry 20 骨骼 + idle/walk/run clip），否则退回静态中模程序化起伏。manifest 的 motion_mode/source 会如实记录实际路线；自动蒙皮在裙摆/靴口可能有穿插，属于 BoneDry 标准骨架 + CoR 权重的已知边界。"
 	_bake_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bake_note.add_theme_font_size_override("font_size", 11)
 	_bake_note.add_theme_color_override("font_color", Color("#e6c47a"))
-	left.add_child(_bake_note)
-
-	_bake_result = Label.new()
-	_bake_result.text = "尚未烘焙。"
-	_bake_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bake_result.add_theme_font_size_override("font_size", 12)
-	left.add_child(_bake_result)
+	_bake_more_box.add_child(_bake_note)
 
 	_bake_history_label = Label.new()
 	_bake_history_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bake_history_label.add_theme_font_size_override("font_size", 11)
 	_bake_history_label.modulate = Color(1, 1, 1, 0.78)
 	_bake_history_label.text = "烘焙历史：尚无记录"
-	left.add_child(_bake_history_label)
+	_bake_more_box.add_child(_bake_history_label)
 
 	var right_wrap := PanelContainer.new()
 	right_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -539,8 +606,111 @@ func _build_bake_page() -> Control:
 	_baker = BakerScript.new()
 	_baker.name = "SpriteBaker"
 	add_child(_baker)
+	_on_bake_cell_changed()
 	_refresh_bake_source_label()
 	return page
+
+
+func _on_bake_advanced_toggled(on: bool) -> void:
+	if _bake_advanced_box != null:
+		_bake_advanced_box.visible = on
+	if _bake_advanced_btn != null:
+		_bake_advanced_btn.text = ("▾ " if on else "▸ ") + "高级参数（边距 / 超采样 / 相机与灯光 / 逐动作帧数 / 规格说明）"
+
+
+func _on_bake_more_toggled(on: bool) -> void:
+	if _bake_more_box != null:
+		_bake_more_box.visible = on
+	if _bake_more_btn != null:
+		_bake_more_btn.text = ("▾ " if on else "▸ ") + "批量队列 / 运行说明 / 烘焙历史（" + ("收起" if on else "展开") + "）"
+
+
+const BAKE_CELL_KEYS: Array[String] = ["small", "standard", "high", "xl", "xxl"]
+
+
+## 当前“单格”下拉对应值：预设返回 key（small/standard/high/xl/xxl），自定义返回 Vector2i。
+func _selected_cell_value() -> Variant:
+	if _bake_cell_opt == null:
+		return "standard"
+	var idx := _bake_cell_opt.selected
+	if idx >= 0 and idx < BAKE_CELL_KEYS.size():
+		return BAKE_CELL_KEYS[idx]
+	var w := 192
+	var h := 288
+	if _bake_custom_w_spin != null:
+		w = clampi(int(_bake_custom_w_spin.value), 64, 512)
+	if _bake_custom_h_spin != null:
+		h = clampi(int(_bake_custom_h_spin.value), 64, 768)
+	return Vector2i(w, h)
+
+
+func _selected_cell_size() -> Vector2i:
+	var v: Variant = _selected_cell_value()
+	if v is Vector2i:
+		var vi: Vector2i = v
+		return Vector2i(clampi(vi.x, 64, 512), clampi(vi.y, 64, 768))
+	var key := str(v)
+	if BakerScript.CELL_PRESETS.has(key):
+		var preset: Vector2i = BakerScript.CELL_PRESETS[key]
+		return preset
+	return Vector2i(192, 288)
+
+
+func _on_bake_cell_changed() -> void:
+	if _bake_custom_row != null:
+		_bake_custom_row.visible = _bake_cell_opt != null and _bake_cell_opt.selected == BAKE_CELL_KEYS.size()
+	_update_bake_cell_hint()
+
+
+func _selected_bake_action_ids() -> Array[String]:
+	var out: Array[String] = []
+	for a in BakerScript.ACTIONS:
+		var aid := str(a["id"])
+		var cb: CheckBox = _action_checks.get(aid) as CheckBox
+		if cb == null or cb.button_pressed:
+			out.append(aid)
+	return out
+
+
+## 与烘焙器一致的图集尺寸预估（每方向一张：宽=单格宽×最多帧数，高=单格高×动作数）。
+func _estimate_bake_atlas() -> Dictionary:
+	var cell := _selected_cell_size()
+	var dirs := 8 if (_bake_dirs_opt != null and _bake_dirs_opt.selected == 1) else 4
+	var actions := _selected_bake_action_ids()
+	var max_frames := 0
+	var total_frames := 0
+	for aid in actions:
+		var fsb: SpinBox = _bake_frames.get(aid) as SpinBox
+		var f := int(fsb.value) if fsb != null else 6
+		max_frames = maxi(max_frames, f)
+		total_frames += f
+	var w := cell.x * max_frames
+	var h := cell.y * maxi(1, actions.size())
+	var limit := int(BakerScript.MAX_SHEET_EDGE)
+	var over := actions.is_empty() or w > limit or h > limit
+	return {"cell": cell, "dirs": dirs, "actions": actions, "max_frames": max_frames, "total_frames": total_frames,
+		"width": w, "height": h, "limit": limit, "over_limit": over}
+
+
+func _update_bake_cell_hint() -> void:
+	if _bake_cell_hint == null:
+		return
+	var est := _estimate_bake_atlas()
+	var cell: Vector2i = est["cell"]
+	var acts: Array = est["actions"]
+	var limit := int(est["limit"])
+	var over := bool(est["over_limit"])
+	var txt := ""
+	if acts.is_empty():
+		txt = "图集预估：未勾选任何动作（烘焙会被拒绝）；当前单格 %d×%d。" % [cell.x, cell.y]
+	else:
+		txt = "图集预估（每向）：%d×%d px ｜ 单格 %d×%d · 最多 %d 帧/动作 × %d 个动作 · %d 向共 %d 张 ｜ 上限 %dpx" % [
+			int(est["width"]), int(est["height"]), cell.x, cell.y, int(est["max_frames"]), acts.size(),
+			int(est["dirs"]), int(est["dirs"]), limit]
+		if over:
+			txt += " ｜ 超限：请减小单格尺寸、减少动作帧数或取消勾选动作。"
+	_bake_cell_hint.text = txt
+	_bake_cell_hint.add_theme_color_override("font_color", Color("#e08b7a") if over else Color("#d8e6c8"))
 
 
 func _mk_spin(min_v: float, max_v: float, step_v: float, val: float) -> SpinBox:
@@ -804,6 +974,19 @@ func select_bake_role(role_id: String) -> void:
 	_refresh_bake_history_ui()
 
 
+## v2.4：从角色工坊「去建模·烘焙继续制作」跳转过来，定位到烘焙子页并选中角色。
+func open_for_role(role_id: String) -> void:
+	_ensure_built()
+	show_subtab(1)
+	select_bake_role(role_id)
+	status_message.emit("已定位到角色 %s：可继续调整 3D→2D 烘焙参数（常用/高级参数）" % role_id, false)
+
+
+## v2.4：重新扫描烘焙产物与旧版模板，写角色成品汇总 index.json。
+func refresh_character_summary() -> Dictionary:
+	return CsCharacterSummary.rebuild()
+
+
 func _collect_bake_options() -> Dictionary:
 	var acts := _selected_actions()
 	var frames := {}
@@ -814,7 +997,7 @@ func _collect_bake_options() -> Dictionary:
 		fps[str(aid)] = int((_bake_fps[aid] as SpinBox).value)
 	return {
 		"actions": acts,
-		"cell": ["small", "standard", "high"][maxi(0, _bake_cell_opt.selected)] if _bake_cell_opt != null else "standard",
+		"cell": _selected_cell_value(),
 		"directions": 8 if (_bake_dirs_opt != null and _bake_dirs_opt.selected == 1) else 4,
 		"style": "pixel" if (_bake_style_opt != null and _bake_style_opt.selected == 1) else "painted",
 		"frames": frames,
@@ -840,6 +1023,12 @@ func run_bake() -> Dictionary:
 		_bake_result.text = "请至少勾选一个动作。"
 		status_message.emit("3D→2D 烘焙：未选择动作", true)
 		return {"ok": false, "error": "未选择动作"}
+	var est := _estimate_bake_atlas()
+	if bool(est.get("over_limit", false)):
+		var err_msg := "图集预计 %d×%d px，超过上限 %dpx，已拒绝烘焙：请减小单格尺寸、减少动作帧数或取消勾选动作。" % [int(est["width"]), int(est["height"]), int(est["limit"])]
+		_bake_result.text = err_msg
+		status_message.emit(err_msg, true)
+		return {"ok": false, "error": "atlas over limit: %dx%d > %d" % [int(est["width"]), int(est["height"]), int(est["limit"])]}
 	_btn_bake.disabled = true
 	_bake_result.text = "烘焙中：%s 正在逐帧实拍（%s / %d 向 / %s / 真骨骼=%s）…" % [role, str(opts["cell"]), int(opts["directions"]), str(opts["style"]), "开" if bool(opts["use_rigged"]) else "关"]
 	status_message.emit("3D→2D 烘焙中：%s（%s，%d 向，%s）…" % [role, ",".join(PackedStringArray(acts)), int(opts["directions"]), str(opts["style"])], false)
@@ -861,6 +1050,7 @@ func run_bake() -> Dictionary:
 			str(res.get("sprite_frames", "")), str(res.get("dir", ""))]
 		_refresh_bake_source_label()
 		_refresh_bake_history_ui()
+		refresh_character_summary()
 		status_message.emit("3D→2D 烘焙完成：%s → %s（%d 文件，%.1fs，%s）" % [role, str(res.get("dir", "")), int(res.get("frames", 0)), float(res.get("elapsed_ms", 0)) / 1000.0, mode_text], false)
 	else:
 		_bake_result.text = "烘焙失败：%s" % str(res.get("error", "未知错误"))
@@ -899,6 +1089,7 @@ func run_role_rig() -> Dictionary:
 		_btn_rig.disabled = false
 	if bool(res.get("ok", false)):
 		_bake_result.text = "真骨骼绑定完成：%s ｜ %s（%.2fs）｜ 骨骼 20 · clip idle/walk/run ｜ 下一步点【烘焙当前角色】即可按真骨骼逐帧实拍（可先关掉模板人台自动隐藏由烘焙器处理）。" % [role, str(res.get("rig_glb", "")), float(res.get("elapsed_ms", 0)) / 1000.0]
+		refresh_character_summary()
 		status_message.emit("真骨骼绑定完成：%s → %s" % [role, str(res.get("rig_glb", ""))], false)
 	else:
 		_bake_result.text = "真骨骼绑定失败：%s" % str(res.get("error", "未知错误"))
@@ -953,6 +1144,7 @@ func _on_bake_revert_pressed() -> void:
 		_bake_result.text = "已回退上一版烘焙：%s ｜ 恢复 %d 个文件 ｜ 重写 ctex %d 个 ｜ 来源快照 %s（回退前已快照当前版，可再回退）" % [
 			role, int(r.get("restored_files", 0)), int(r.get("ctex_rewritten", 0)), str(r.get("restored_from", ""))]
 		_refresh_bake_history_ui()
+		refresh_character_summary()
 		status_message.emit("烘焙已回退上一版：%s" % role, false)
 	else:
 		_bake_result.text = "回退失败：%s" % str(r.get("error", "未知错误"))
@@ -1089,6 +1281,7 @@ func _on_queue_finished(report: Dictionary) -> void:
 	_refresh_bake_history_ui()
 	_refresh_model_history_ui()
 	if int(report.get("ok_count", 0)) > 0:
+		refresh_character_summary()
 		assets_changed.emit()
 	status_message.emit("批量队列结束：成功 %d / 失败 %d / 取消 %d ｜ 报告 %s" % [int(report.get("ok_count", 0)), int(report.get("failed_count", 0)), int(report.get("cancelled_count", 0)), str(report.get("report_path", ""))], not ok_all)
 

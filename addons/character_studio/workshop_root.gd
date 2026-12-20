@@ -56,7 +56,7 @@ func _ready() -> void:
 	_ui_ready = true
 	_select_tab(0)
 	_select_role("ahe", true)
-	_set_status("国风 2.5D 工坊 v%s 已就绪：四页签可用（新增 建模·烘焙：Sculta 驱动 + 3D→2D 序列帧）。" % PLUGIN_VERSION, false)
+	_set_status("国风 2.5D 工坊 v%s 已就绪：角色工坊成品汇总 + 动态画布；建模·烘焙常用/高级折叠与新单格尺寸。" % PLUGIN_VERSION, false)
 
 
 func _exit_tree() -> void:
@@ -236,8 +236,10 @@ func _select_tab(index: int) -> void:
 	if role_preview != null:
 		role_preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _active_tab == 0 else SubViewport.UPDATE_DISABLED
 	if _active_tab == 0:
+		if legacy_panel != null and legacy_panel.has_method("refresh_summary"):
+			legacy_panel.call("refresh_summary", false)
 		_sync_legacy_role()
-		_set_status("角色工坊：选择角色查看 3D 中模与动作预览", false)
+		_set_status("角色工坊：成品汇总 / 旧版 2D 模板 → 选择角色预览动作；复杂制作请到建模·烘焙", false)
 	elif _active_tab == 1:
 		if stage_panel != null and stage_panel.has_method("_refresh_stats"):
 			stage_panel.call_deferred("_refresh_stats")
@@ -264,6 +266,7 @@ func _build_role_page() -> Control:
 	legacy_panel.plugin_dir = plugin_dir
 	legacy_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	legacy_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	legacy_panel.request_bake_workshop.connect(_on_request_bake_workshop)
 	legacy_wrap.add_child(legacy_panel)
 
 	var right := VBoxContainer.new()
@@ -536,9 +539,18 @@ func _sync_legacy_role() -> void:
 func _on_assets_changed() -> void:
 	if stage_panel != null and is_instance_valid(stage_panel):
 		stage_panel.call("reload_after_asset_change")
+	if legacy_panel != null and legacy_panel.has_method("refresh_summary"):
+		legacy_panel.call("refresh_summary", false)
 	if role_preview != null and is_instance_valid(role_preview):
 		_select_role(_current_role, false)
 	_set_status("资源槽/资源包已更新：舞台与角色预览已重新加载", false)
+
+
+func _on_request_bake_workshop(role_id: String) -> void:
+	_select_tab(3)
+	if sculta_panel != null and sculta_panel.has_method("open_for_role"):
+		sculta_panel.call("open_for_role", role_id)
+	_set_status("已从角色工坊跳到建模·烘焙：%s（可继续调整参数并重新烘焙）" % role_id, false)
 
 
 # ── 工具自检 / 版本更新（v2.3） ──────────────────────────────────

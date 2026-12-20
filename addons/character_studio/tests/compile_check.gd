@@ -21,6 +21,7 @@ const SCRIPTS: Array[String] = [
 	"res://addons/character_studio/core/tool_update_net.gd",
 	"res://addons/character_studio/core/tool_update_dialog.gd",
 	"res://addons/character_studio/core/tool_runtime.gd",
+	"res://addons/character_studio/core/character_summary.gd",
 	"res://addons/character_studio/core/model_history.gd",
 	"res://addons/character_studio/core/job_queue.gd",
 	"res://addons/character_studio/stage/module_library.gd",

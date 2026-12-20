@@ -1,4 +1,4 @@
-# CharacterStudio · 国风 2.5D 工坊（v2.3.0）
+# CharacterStudio · 国风 2.5D 工坊（v2.4.0）
 
 Godot 4.8 编辑器插件：把角色动作工作台升级为 **角色工坊 / 舞台工坊 / 资源包·提示词（ArtPack）/ 建模·烘焙（Sculta + 3D→2D）** 四页签的国风 2.5D 美术生产工位；顶栏另有【工具自检】按钮。  
 详细图文说明见仓库 `docs/21-国风2.5D工坊插件使用说明.md`；v2.2 任务书见 `docs/24-CharacterStudio-v2.2任务书-外部生态整合与规范化.md`。
@@ -9,6 +9,20 @@ Godot 4.8 编辑器插件：把角色动作工作台升级为 **角色工坊 / �
 2. 项目设置 → 插件 → 勾选 **CharacterStudio · 国风 2.5D 工坊**（Forward+ 后端推荐）；
 3. 编辑器顶部主屏出现 **【国风 2.5D 工坊】**，或菜单 **项目 → 工具 → 国风 2.5D 工坊**；
 4. 不依赖 C#/.NET；清空所有资源槽仍可生成主街舞台。外部工具（Node / Sculta / Hullyeah / BoneDry）不随 zip 分发，按 `THIRD_PARTY_NOTICES.md` 的路径放置后可在【工具自检】核对版本与 sha256。
+
+## v2.4.0 新增（角色成品汇总 + 角色工坊动态画布 + 建模·烘焙折叠与新尺寸）
+
+- **保留与取舍**：保留角色工坊原有三栏 UI 设计（左目录/动作、中预览、右信息），保留 64×96 旧版 2D 模板、四向播放/单步/变速/锚点脚圈/模板校验/复制 rig-gen 命令；建模·烘焙的全部功能、控件、日志、队列、历史也一个不删，只把不常用的高级参数与批量历史收进折叠区，并补齐更大单格尺寸。
+- **角色成品汇总目录**：角色工坊左栏新增两段树——`▣ 成品汇总（N）`（3D 烘焙成品，如 `阿禾 · 3D烘焙 · 192×288`、`顾婶 · 3D烘焙 · 192×288`）与 `▣ 旧版 2D 模板（N）`（`阿禾 · 64×96`，旧动作/脚圈/校验保活）；默认优先选成品汇总里的第一个角色。
+- **动态画布预览**：中栏预览不再写死 64×96；选中成品时按该角色实际单格尺寸（如 192×288）动态布局，保留播放/单步/变速/锚点脚圈，并新增【适应窗口】【100%】【−】【＋】与缩放百分比读数；按 `frames_meta.json` 的 region 行号取动作行，不会把 walk/run 行错位；旧版 64×96 仍以 4×（256×384）显示。
+- **右栏规格与校验**：成品模式显示来源路线（`rigged_glb / rigged_skeletal_clips` 等）、单格尺寸/锚点、动作/方向/帧数、manifest/frames_meta/SpriteFrames/预览场景是否齐全、最近烘焙时间与校验结果（问题/提示分开列出，不静默）；【去建模·烘焙继续制作 →】一键跳到建模·烘焙并选中该角色；【刷新汇总并重新校验】强制重扫。旧模板模式继续显示原模板/动作/四向帧数校验报告与【复制 rig-gen 命令】。
+- **汇总索引 `core/character_summary.gd`**：扫描 `build/stage_studio/sprite_bake/<role>/` 与 `assets/art/character_studio_bake/<role>/` 的 manifest / frames_meta / 图集 / SpriteFrames / 预览场景，外加 `roles/` + `templates/` 的旧版 2D 角色，生成 schema 1 的 `assets/art/character_studio_bake/index.json`；不搬文件、不改产物。每次烘焙成功、真骨骼绑定成功、烘焙回退、队列成功结束由 `sculta_panel.gd` 自动 `rebuild()`；主壳收到 `assets_changed` 或切回角色工坊页时重新读取索引刷新目录树；`load_or_build` 在索引缺失或损坏时自动重扫重写。只有 manifest 缺 frames_meta 时按 `atlas_layout` 或 ACTIONS 规范行序兜底；缺部分图集/缺 SpriteFrames/缺预览场景/缺旧模板均如实写入 validation。
+- **建模·烘焙折叠**：常用区保留角色/真骨骼绑定、单格/方向/风格、图集预估、真骨骼开关、Auto-fit、主操作按钮与结果栏；`▸ 高级参数（边距 / 超采样 / 相机与灯光 / 逐动作帧数 / 规格说明）` 默认收起，展开为原有全部高级控件；`▸ 批量队列 / 运行说明 / 烘焙历史` 默认收起，展开为原队列按钮、运行说明与烘焙历史。
+- **更多/自定义单格尺寸**：预设新增 `超大 384×576`（`xl`）与 `特大 512×768`（`xxl`），另加 `自定义…`（宽 64–512、高 64–768，返回 `Vector2i`，`cell_preset="custom"`）；单格下方实时显示每向图集预估尺寸/方向张数与 8192px 上限，超限时红字提示，`run_bake()` 在进入渲染前直接拒绝并写清原因（不产生半套产物）。
+- **版本**：`plugin.cfg` 升 `2.4.0`（唯一版本源），`bake3d/sprite_baker.gd` `SPRINT_VERSION` 同步；`tests/v22_feature_test.gd` 版本与 generator 断言同步到 2.4.0；`compile_check.gd` 加入 `core/character_summary.gd`（35 项）。
+- **测试**：新增 `tests/character_summary_test.gd/.tscn`，1280×720 与 1920×1080 均 **117 PASS / 0 FAIL**（EXIT=0，每版 5 张实窗截图：成品汇总/旧版模板/烘焙常用折叠/高级参数展开/批量历史展开）；覆盖索引字段与动作行号、manifest-only/缺图集/缺 tres/缺模板/坏索引夹具、动态画布适配与 100%/缩放、64×96 4× 保留、跳转定位、折叠区全部旧控件、6 种单格选项/自定义/图集预估/超限拒绝、Baker 配置解析；`compile_check` **35/35**。
+- **回归**：`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败仍是既有队列主线程最大帧间隔 <1500ms 断言，本轮 1579ms，未改阈值）；`tool_update_test` 1280×720 **98 PASS / 0 FAIL**；`artpack_dir_test` **66 PASS / 0 FAIL**；主工程 `build-and-test.cmd` **574 通过 / 0 失败 / 0 跳过**（首轮 573/574 因 `project.godot` 缺两行显示键，补回后复跑通过，失败日志保留）。
+- **如实边界**：`384×576 / 512×768 / 自定义` 本轮完成了 Baker `resolve_config` 解析与 clamp、面板选项/图集预估/超限拒绝的自动验证，未在真实角色上整轮重烘高分辨率大图；渲染与导出走与 192×288 相同的既有路径。成品汇总不自动搬运/复制产物，只做索引；旧 `build`/`assets` 输出位置不变。
 
 ## v2.3.0 新增（外部工具自动更新 + 统一适配器起步）
 
@@ -50,7 +64,7 @@ Godot 4.8 编辑器插件：把角色动作工作台升级为 **角色工坊 / �
 
 ## 四个页签
 
-- **角色工坊**：角色/动作树、四向播放、单步、0.25×–2× 变速、锚点脚圈、模板校验、复制命令；右侧 3D 预览（阿禾 `35,215` 面 / 顾婶 `38,489` 面参数化中模 JSON 桥）、三档光照（晨光/暮光/夜灯）、三档背景、拖拽旋转、滚轮缩放、右键重置、外部 GLB 槽优先。
+- **角色工坊**：左栏为 `成品汇总` + `旧版 2D 模板` 目录树与动作树；选 3D 烘焙成品时中栏按实际单格尺寸动态适配（适应窗口/100%/缩放/播放/单步/变速/锚点），右栏显示来源/规格/产物齐全度/校验与【去建模·烘焙继续制作】；选旧模板时保留原 64×96、4× 预览、脚圈与旧校验/命令；右侧 3D 预览（阿禾 `35,215` 面 / 顾婶 `38,489` 面参数化中模 JSON 桥）、三档光照（晨光/暮光/夜灯）、三档背景、拖拽旋转、滚轮缩放、右键重置、外部 GLB 槽优先。
 - **舞台工坊**：云溪主街 3D 舞台（固定种子 `20261219`；正交斜俯视）、三套预设 `morning` / `dusk` / `rain_night`、参数滑杆、内容开关（含【舞台模块】GLB 总开关与逐项模块开关）、种子重排、预设 JSON 保存/加载、导出 1920×1080 PNG、保存自动重建的 `.tscn`、预算读数。
 - **资源包 · 提示词（ArtPack）**：左侧为三个子页共用的统一一级/二级目录树；
   - **资源槽**：顶部显示当前激活包与所属目录；21 个槽位，1×1 原图 + 3×3 平铺 + PBR 材质球；导入 PNG/GLB 校验、清空、重新校验、登记入包；不合规黄字警告、损坏文件拒绝并回退兜底。
@@ -58,7 +72,7 @@ Godot 4.8 编辑器插件：把角色动作工作台升级为 **角色工坊 / �
   - **提示词库**：内置 9 张国风 2.5D 配方卡，按左侧统一目录筛选/归入；类型/收藏/关键词筛选；字段编辑与变量表单、四段提示词渲染、复制中英文正负向、导出 Markdown/JSON、参考图/结果图槽位。
 - **建模·烘焙**：
   - **Sculta 建模**：4 套 `.sculta` 模板（云溪铺面 A / 檐下红灯笼 / 青石牌坊 / 云溪茶摊）→ Sculta 0.4.7 CLI 生成 GLB + PNG；四视图 `front/right/top/iso`；Hullyeah 网格整理 + 碰撞壳（`_ready.glb` / `_collision.tscn` / `_hull.png`）；写入舞台模型槽前自动快照旧模型，面板显示模型历史并可回退。
-  - **3D→2D 烘焙**：透明底 SubViewport 正交实拍，默认 192×288 单格、4 向、painted、idle 4f@6fps / walk 6f@8fps / run 6f@12fps；输出到 `build/stage_studio/sprite_bake/<role>/` 与 `assets/art/character_studio_bake/<role>/`（`.tres` / `_preview.tscn` / `frames_meta.json` / 图集 PNG + ctex）；面板有参数控件、真骨骼绑定按钮、烘焙历史对比与回退。
+  - **3D→2D 烘焙**：透明底 SubViewport 正交实拍，默认 192×288 单格、4 向、painted、idle 4f@6fps / walk 6f@8fps / run 6f@12fps；可选 128×192 / 256×384 / 384×576 / 512×768 / 自定义 64–512×64–768，实时图集预估与 8192px 超限拒绝；常用区/高级参数折叠、批量队列与历史折叠（功能全保留）；输出到 `build/stage_studio/sprite_bake/<role>/` 与 `assets/art/character_studio_bake/<role>/`（`.tres` / `_preview.tscn` / `frames_meta.json` / 图集 PNG + ctex）；面板有真骨骼绑定按钮、烘焙历史对比与回退，完成后自动刷新角色成品汇总索引。
 
 ## 目录
 
@@ -77,13 +91,14 @@ addons/character_studio/
 │   ├─ tool_update_net.gd          v2.3 HTTPRequest 协程网络层
 │   ├─ tool_update_dialog.gd       v2.3 工具自检 · 更新/回滚弹窗
 │   ├─ tool_runtime.gd             v2.3 统一适配器契约 + 任务配方（委托旧桥）
+│   ├─ character_summary.gd        v2.4 角色成品汇总索引（烘焙成品 + 旧版 2D 模板 → index.json）
 │   ├─ model_history.gd            舞台模型与烘焙快照 / 对比 / 回退
 │   ├─ job_queue.gd                串行批量队列 + 报告落盘
 │   └─ ctex_writer.gd              无损 PNG→ctex 写入
 ├─ rig3d/role_rig_bridge.gd        BoneDry 真骨骼绑定（脚本生成、异步准备/收尾）
 ├─ sculta/                         Sculta 建模桥 + 建模/烘焙面板 + templates/*.sculta、biped_walk.bd
 ├─ bake3d/sprite_baker.gd          3D→2D 实拍烘焙器（真骨骼/程序化、参数、SpriteFrames 导出）
-├─ studio_panel.gd                 旧角色动作工作台（4× 居中）
+├─ studio_panel.gd                 v2.4 角色工坊（成品汇总/旧模板目录 + 动态画布预览 + 规格校验）
 ├─ roles/ templates/ sheets/       角色/模板/随包示例图集
 ├─ role3d/                         角色 3D 预览（role_preview、mesh_bridge、shader）
 ├─ stage/
@@ -97,14 +112,16 @@ addons/character_studio/
 │   └─ shaders/ textures/ signs/ samples/
 ├─ artpack/                        资源包·提示词（统一一二级目录 / 持久化迁移 / pack.json / 配方卡 / 工具）
 ├─ THIRD_PARTY_NOTICES.md / tools_manifest.json
-└─ tests/                          compile_check / v22_feature_test / sculta_bake_capture / workshop_ui_capture / ...
+└─ tests/                          compile_check / character_summary_test / v22_feature_test / tool_update_test / artpack_dir_test / sculta_bake_capture / ...
 ```
 
 ## 命令与测试（工程根目录执行）
 
 ```powershell
-python tools/package_character_studio.py        # 打 zip → dist/character-studio-v2.3.0.zip（读 plugin.cfg 版本）
+python tools/package_character_studio.py        # 打 zip → dist/character-studio-v2.4.0.zip（读 plugin.cfg 版本）
 godot --headless --path . --script res://addons/character_studio/tests/compile_check.gd
+godot --path . --windowed --resolution 1920x1080 --script res://addons/character_studio/tests/character_summary_test.gd
+godot --path . --windowed --resolution 1280x720 --script res://addons/character_studio/tests/character_summary_test.gd
 godot --path . --windowed --resolution 1920x1080 res://addons/character_studio/tests/tool_update_test.tscn -- --outdir res://build/stage_studio/v230_test_1920
 godot --path . --windowed --resolution 1280x720 res://addons/character_studio/tests/tool_update_test.tscn -- --outdir res://build/stage_studio/v230_test
 godot --path . --windowed --resolution 1920x1080 res://addons/character_studio/tests/artpack_dir_test.tscn
@@ -114,6 +131,7 @@ godot --path . --resolution 1920x1080 res://addons/character_studio/tests/worksh
 cmd /c tools\build-and-test.cmd
 ```
 
+v2.4.0 实测（2026-12-20）：`compile_check` **35/35**，EXIT=0；新增 `character_summary_test` 在 1280×720 与 1920×1080 均 **117 PASS / 0 FAIL**（EXIT=0，各 5 张实窗截图，输出 `build/stage_studio/v240_test/` 与 `build/stage_studio/v240_test_1280/`；首轮因 TreeItem 误用 `.text` 属性失败 5 项，改 `set_text/get_text` 后复跑全过，失败日志保留）；旧 `v22_feature_test` **144 PASS / 1 FAIL**（唯一失败为既有队列主线程最大帧间隔断言 1579ms 对阈值 <1500ms，未改阈值）；`tool_update_test` 1280×720 **98 PASS / 0 FAIL**；`artpack_dir_test` **66 PASS / 0 FAIL**；主工程 `build-and-test.cmd` **574 通过 / 0 失败 / 0 跳过**（首轮 573/574 因 `project.godot` 缺两行显示键，补回后复跑通过，两条日志均保留）；打包 `dist/character-studio-v2.4.0.zip`（320 个文件，禁词扫描通过，不含 `tools/` 外部工具二进制；字节数/SHA-256 与 F/E 备份留档见 `docs/12` 第十九节与备份 README）。
 v2.3.0 实测（2026-12-20）：`compile_check` 34/34；`tool_update_test` 1280×720 与 1920×1080 均 **98 PASS / 0 FAIL**（EXIT=0），覆盖真实清单校验/解析、真实 4 工具只读自检、真实三工具冒烟、真实联网检查三更新源均最新、fixture 沙盒的锁定/sha256 不符/缺摘要/白名单外域名/zip-slip/冒烟失败/替换后版本不符自动回滚/zip 与 tgz 升级/备份/回滚/状态持久化/统一适配器配方与实窗截图；`artpack_dir_test` **66 PASS / 0 FAIL**（1280×720 复跑）。`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败为旧有队列主线程最大帧间隔断言：本轮 1646 / 1561 / 1639 ms 对阈值 <1500 ms；首轮另有两条旧 generator 版本断言随 2.3.0 同步更新，失败日志均保留未删）。  
 v2.2.1 实测（2026-12-20）：`compile_check` 29/29；`artpack_dir_test.tscn` **66 PASS / 0 FAIL**（1920×1080 与 1280×720 均通过，EXIT=0），覆盖持久化迁移、统一树、目录新建/删除保护、提示词筛选与归入、包新建/移动、重启读回与测试数据清理，报告 `build/stage_studio/v221_test/v221_dir_report.txt` 与 6 张实窗截图。  
 v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feature_test` **145 PASS / 0 FAIL**，EXIT=0，队列 9 项（4 模板 + 1 坏 + 2 绑定 + 2 烘焙）16.08 s，成功 8 / 失败 1（隔离）/ 取消 0；旧 `sculta_bake_capture` 69 PASS / 0 FAIL；主工程回归 574 通过 / 0 失败 / 0 跳过；zip `dist/character-studio-v2.2.0.zip` 287 文件 / 16,593 KB。
@@ -122,6 +140,9 @@ v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feat
 
 - 角色中模为**参数化图元**拼装（35k/38k 三角面），风格化手办/陶俑级，**不是写实高模**；BoneDry 自动蒙皮为通用双足人台，在 Q 版比例上的肩/袖/裙摆变形仍较粗，真正上线前需要人工挑帧或后续自研按部件权重。
 - `style="pixel"` 目前是「低分辨率渲染 + 最近邻放大」的像素化，**未实现**调色板量化 / Bayer 抖动 / 描边 shader；`style="painted"` 为默认。
+- 角色工坊动态画布默认按「适应窗口」缩放并设 4× 上限（旧 64×96 仍为 4×），可切 100% 或手动 12.5%–800% 缩放；适应窗口不改变实际烘焙像素，只影响预览显示尺寸。
+- 成品汇总只读取 `build/stage_studio/sprite_bake/`、`assets/art/character_studio_bake/`、`roles/`、`templates/` 的现有文件，不自动修复缺失图集或 SpriteFrames；缺项以红字/提示列出，旧 `rig-gen` 命令仍需旧模板模式手动复制。
+- 烘焙页新增 `384×576`、`512×768` 与自定义 `64–512 × 64–768` 单格，但图集仍受 8192px 单边上限约束（按单格宽×最多帧数、单格高×动作数预估）；本轮未实拍大尺寸整轮示例，真实出图时间会随像素面积近似平方增长。
 - 8192px 保护按「单格宽 × 单方向最大帧数」与「单格高 × 动作数」估算；超限直接拒绝导出并报出尺寸；4 向与 8 向分别输出各方向图集。
 - 批量队列在首次加载新角色模型/首帧渲染时主线程仍有一次约 0.4–1.5 s 的加载卡顿（实测 1453 ms 为单次最大值），非逐帧冻结；未做到绝对零卡顿。
 - 像素风/法线高光贴图导出（P2）、拖拽摆放 gizmo、Godot 运行时舞台、Blender 依赖不在本版范围。
@@ -132,6 +153,7 @@ v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feat
 
 ## 版本
 
+- v2.4.0（2026-12-20）：角色工坊成品汇总目录 + 旧版 2D 模板兼容 + 动态画布预览/缩放 + 规格与校验摘要 + 去建模·烘焙跳转；烘焙页高级参数/批量历史折叠（功能全保留）+ 384×576/512×768/自定义单格 + 图集预估与超限提前拒绝 + 完成后自动刷新汇总。
 - v2.3.0（2026-12-20）：外部工具自动更新（清单 schema 2、检查更新、下载/校验/冒烟/备份/原子替换/回滚、真实联网自检、统一适配器契约与 5 个任务配方入口）；保持现有功能不精简，未做面板 UI 拆分。
 - v2.2.1（2026-12-20）：ArtPack 统一目录（三子页共用一级/二级目录树、提示词归入目录、包移动、删除保护、持久化目录与旧库自动迁移）；只做统一目录，未精简资源槽/角色旧动作台/提示词编辑区/像素风/发布包。
 - v2.2.0（2026-12-20）：BoneDry 真骨骼、真骨骼烘焙与 SpriteFrames 导出、参数/风格/8192 保护、批量队列、舞台模块库、资产历史回退、core 基础设施、工具自检、ArtPack 一二级目录、打包与文档。
