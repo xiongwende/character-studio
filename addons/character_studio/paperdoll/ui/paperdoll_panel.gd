@@ -132,6 +132,9 @@ var _btn_frame_prev: Button
 var _btn_frame_next: Button
 var _lbl_frame: Label
 var _btn_export_action: Button
+var _export_scale_opt: OptionButton
+var _export_dir_edit: LineEdit
+var _btn_export_all: Button
 var _last_action_export_dir := ""
 
 
@@ -211,7 +214,7 @@ func _build_topbar(root: VBoxContainer) -> void:
 	_btn_export.pressed.connect(_on_export_pressed)
 	row.add_child(_btn_export)
 	_btn_export_action = _small_btn("导出动作帧", 92, 28)
-	_btn_export_action.tooltip_text = "把当前动作导出为 4 向 × 6 帧 @8fps：单帧 PNG、精灵表、SpriteFrames .tres、预览场景 .tscn、frames_meta.json（未选动作时默认导出普通行走）"
+	_btn_export_action.tooltip_text = "按预览上方【动作导出】选的比例与目录，把当前动作导出为 4 向 × 6 帧 @8fps：单帧 PNG、精灵表、SpriteFrames .tres、预览场景 .tscn、frames_meta.json（未选动作时默认导出普通行走）"
 	_btn_export_action.pressed.connect(_on_export_action_pressed)
 	row.add_child(_btn_export_action)
 
@@ -392,21 +395,48 @@ func _build_center(body: HBoxContainer) -> void:
 	_tog_safe.toggled.connect(func(on: bool): _on_overlay_toggled("safe", on, _tog_safe))
 	row2.add_child(_tog_safe)
 	_tog_skeleton = _make_toggle_chip("骨架点", 62)
-	_tog_skeleton.tooltip_text = "显示公式算出的静态骨架关节点（肩肘腕、胯膝踝与脊柱）"
+	_tog_skeleton.tooltip_text = "显示公式算出的骨架关节点（肩肘腕、胯膝踝与脊柱）；动作模式下随当前帧姿态联动"
 	_tog_skeleton.toggled.connect(func(on: bool): _on_overlay_toggled("skeleton", on, _tog_skeleton))
 	row2.add_child(_tog_skeleton)
 	_tog_anchors = _make_toggle_chip("脚底锚点", 74)
-	_tog_anchors.tooltip_text = "显示左右脚底锚点与中点（锚点像素 (96,270)）"
+	_tog_anchors.tooltip_text = "显示左右脚底锚点与中点（锚点像素 (96,270)）；动作模式下仍按静态基准显示"
 	_tog_anchors.toggled.connect(func(on: bool): _on_overlay_toggled("anchors", on, _tog_anchors))
 	row2.add_child(_tog_anchors)
 	_tog_bbox = _make_toggle_chip("包围盒", 62)
-	_tog_bbox.tooltip_text = "显示公式级粗略包围盒"
+	_tog_bbox.tooltip_text = "显示公式级粗略包围盒（静态基准）"
 	_tog_bbox.toggled.connect(func(on: bool): _on_overlay_toggled("bbox", on, _tog_bbox))
 	row2.add_child(_tog_bbox)
 	_tog_bg = _make_toggle_chip("深底", 52)
 	_tog_bg.tooltip_text = "在宣纸浅底与深色底之间切换，方便检查轮廓"
 	_tog_bg.toggled.connect(func(on: bool): _on_overlay_toggled("bg", on, _tog_bg))
 	row2.add_child(_tog_bg)
+	# 第三行：动作导出选项（比例 / 目录 / 一次导出全部 7 个动作）
+	var row3 := HFlowContainer.new()
+	row3.add_theme_constant_override("h_separation", 4)
+	row3.add_theme_constant_override("v_separation", 3)
+	mid.add_child(row3)
+	row3.add_child(UiKit.make_label("动作导出", 12, UiKit.C_MUTED))
+	_export_scale_opt = OptionButton.new()
+	_export_scale_opt.custom_minimum_size = Vector2(72, 28)
+	_export_scale_opt.add_theme_font_size_override("font_size", 12)
+	_export_scale_opt.focus_mode = Control.FOCUS_ALL
+	_export_scale_opt.tooltip_text = "动作帧导出比例：1× 单格 192×288；2× 384×576；3× 576×864；4× 768×1152"
+	for sc in [1, 2, 3, 4]:
+		_export_scale_opt.add_item("%d×" % int(sc), int(sc))
+	_export_scale_opt.select(0)
+	row3.add_child(_export_scale_opt)
+	row3.add_child(UiKit.make_label("目录", 12, UiKit.C_MUTED))
+	_export_dir_edit = LineEdit.new()
+	_export_dir_edit.text = CsPaths.PAPERDOLL_EXPORTS_DIR
+	_export_dir_edit.custom_minimum_size = Vector2(220, 28)
+	_export_dir_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_export_dir_edit.add_theme_font_size_override("font_size", 11)
+	_export_dir_edit.tooltip_text = "动作帧导出根目录（必须 res:// 开头）。默认 build/stage_studio/exports/paperdoll；想直接放进游戏工程可改成如 res://assets/art/paperdoll 再导出，.tres/.tscn 引用会指向该目录"
+	row3.add_child(_export_dir_edit)
+	_btn_export_all = _small_btn("导出全部 7 个动作", 132, 28)
+	_btn_export_all.tooltip_text = "按上面的比例与目录，一次导出全部 7 套动作（每套 4 向 × 6 帧 + 精灵表 + .tres + .tscn + frames_meta.json）"
+	_btn_export_all.pressed.connect(_on_export_all_pressed)
+	row3.add_child(_btn_export_all)
 
 	_preview = PreviewScript.new()
 	_preview.name = "PaperdollPreview"
@@ -1028,28 +1058,99 @@ func get_animation_textures() -> Dictionary:
 	return _anim_tex
 
 
-func export_current_action() -> Dictionary:
+func export_current_action(options: Dictionary = {}) -> Dictionary:
 	## 把当前动作导出为 4 向 × 6 帧全套文件；静态模式下默认导出普通行走
+	## options 透传 AnimationExporter.export_action（scale 1..4、supersample 1..3、base_dir）
 	var aid := _action_id if _action_id != "" else _last_action_id
 	if _spec.is_empty():
-		return {"ok": false, "error": "当前没有人物"}
-	if Guard.validate(_spec).is_empty():
-		return {"ok": false, "error": "校验失败"}
-	var r: Dictionary = AnimationExporter.export_action(_spec, aid, {})
+		return {"ok": false, "error": "当前没有人物", "dir": "", "files": []}
+	var r: Dictionary = AnimationExporter.export_action(_spec, aid, options)
 	if bool(r.get("ok", false)):
 		_last_action_export_dir = String(r.get("dir", ""))
 	return r
 
 
+func export_all_actions(options: Dictionary = {}) -> Dictionary:
+	## 一次导出全部 7 套动作；options 透传 AnimationExporter.export_all_actions
+	if _spec.is_empty():
+		return {"ok": false, "error": "当前没有人物", "done": [], "failed": [], "base_dir": ""}
+	var r: Dictionary = AnimationExporter.export_all_actions(_spec, options)
+	if bool(r.get("ok", false)):
+		_last_action_export_dir = String(r.get("base_dir", ""))
+	return r
+
+
+func _export_scale_value() -> int:
+	if _export_scale_opt == null:
+		return 1
+	return clampi(_export_scale_opt.get_selected_id(), 1, 4)
+
+
+func get_export_scale() -> int:
+	return _export_scale_value()
+
+
+func get_export_base_dir() -> String:
+	if _export_dir_edit == null:
+		return CsPaths.PAPERDOLL_EXPORTS_DIR
+	var d := _export_dir_edit.text.strip_edges()
+	if d == "":
+		return CsPaths.PAPERDOLL_EXPORTS_DIR
+	while d.ends_with("/") and d.length() > "res://".length():
+		d = d.substr(0, d.length() - 1)
+	return d
+
+
+func _validated_export_options() -> Dictionary:
+	## UI 导出前校验目录：必须是 res:// 开头且不含 ..，保证 .tres/.tscn 里的引用路径合法
+	var d := get_export_base_dir()
+	if not d.begins_with("res://") or d.find("..") >= 0:
+		_set_status("导出目录请用 res:// 开头且不要包含 ..（例如 res://assets/art/paperdoll）", true)
+		return {}
+	var char_dir := d.path_join(AnimationExporter.character_export_dir(_spec).get_file())
+	return {"scale": _export_scale_value(), "base_dir": char_dir}
+
+
 func _on_export_action_pressed() -> void:
 	var aid := _action_id if _action_id != "" else _last_action_id
-	var r := export_current_action()
+	var opts := _validated_export_options()
+	if opts.is_empty():
+		return
+	var r := export_current_action(opts)
+	var meta_raw: Variant = r.get("meta", {})
+	var meta: Dictionary = meta_raw if meta_raw is Dictionary else {}
 	if bool(r.get("ok", false)):
-		_set_status("已导出动作帧「%s」：%s（4 向 × 6 帧 + 精灵表 + %s.tres + 预览场景 .tscn + frames_meta.json）" % [
-			PoseLibrary.action_label(aid), String(r.get("dir", "")), aid
+		var cell_raw: Variant = meta.get("cell", [192, 288])
+		var cell: Array = cell_raw if (cell_raw is Array and (cell_raw as Array).size() >= 2) else [192, 288]
+		_set_status("已导出动作帧「%s」：%s（%d× 单格 %s × %s，4 向 × 6 帧 + 精灵表 + %s.tres + 预览场景 .tscn + frames_meta.json）" % [
+			PoseLibrary.action_label(aid), String(r.get("dir", "")),
+			int(meta.get("scale", _export_scale_value())), str(cell[0]), str(cell[1]),
+			aid
 		], false)
 	else:
 		_set_status("导出动作帧失败：%s" % String(r.get("error", "")), true)
+
+
+func _on_export_all_pressed() -> void:
+	var opts := _validated_export_options()
+	if opts.is_empty():
+		return
+	var r := export_all_actions(opts)
+	var done: Array = r.get("done", []) if r.get("done", []) is Array else []
+	var failed: Array = r.get("failed", []) if r.get("failed", []) is Array else []
+	if bool(r.get("ok", false)):
+		var total_files := 0
+		for it in done:
+			if it is Dictionary:
+				total_files += int((it as Dictionary).get("files", 0))
+		_set_status("已导出全部 %d 个动作到 %s（%d×，共 %d 个文件；每个动作含 4 向 × 6 帧 + 精灵表 + .tres + .tscn + frames_meta.json）" % [
+			done.size(), String(r.get("base_dir", "")), _export_scale_value(), total_files
+		], false)
+	else:
+		var msg := "导出全部动作未完成：成功 %d 个，失败 %d 个" % [done.size(), failed.size()]
+		if not failed.is_empty() and failed[0] is Dictionary:
+			msg += "；首个失败：%s（%s）" % [String((failed[0] as Dictionary).get("action", "")), String((failed[0] as Dictionary).get("error", ""))]
+		_set_status(msg, true)
 
 
 func get_last_action_export_dir() -> String:
@@ -1415,11 +1516,24 @@ func _on_param_slider_changed(value: float, pid: String) -> void:
 		(w["value"] as Label).text = ParamSchema.format_value(pid, v)
 	_update_info()
 	_update_inspector()
-	# 先只重画当前方向，其余方向 0.18 秒后刷新（拖动滑杆时不卡）
-	_render_one(_current_dir)
-	_preview.set_images(_preview_tex.duplicate())
-	_preview.set_character(_spec)
-	_preview.set_direction(_current_dir)
+	# 先只重画当前方向，其余方向/整段动作 0.18 秒后刷新（拖动滑杆时不卡）
+	if _action_id != "" and _preview != null:
+		# 动作模式：立即重算当前方向当前帧并保留当前姿态，避免拖动期间画面停在旧帧、骨架先跳回静态
+		_ensure_action_dir(_current_dir)
+		var arr_raw: Variant = _anim_tex.get(_current_dir, [])
+		if arr_raw is Array:
+			var arr: Array = arr_raw
+			if _frame_index >= 0 and _frame_index < arr.size():
+				arr[_frame_index] = _render_action_frame(_current_dir, _action_id, _frame_index)
+			_anim_tex[_current_dir] = arr
+		_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
+		_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+		_preview.set_direction(_current_dir)
+	else:
+		_render_one(_current_dir)
+		_preview.set_images(_preview_tex.duplicate())
+		_preview.set_character(_spec)
+		_preview.set_direction(_current_dir)
 	_mark_preview_pending()
 
 

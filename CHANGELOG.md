@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v2.8.1（2026-12-20）· 随机人物工坊 R2.8.1：动作骨架叠加对齐 + 拄拐接管手持物 + 导出界面/健壮性补齐 + 预览同步
+
+在 v2.8.0 R2 基础上做复查修复，不新增功能壳、不改游戏源码与旧 NPC 素材、不删旧能力；R1/R2 旧存档、旧断言与导出格式继续兼容。
+
+- **动作模式骨架叠加对齐**（`ui/paperdoll_preview.gd`）：新增公开方法 `get_posed_skeleton_joints()`，按与渲染器同序变换计算叠加骨架（root 位移/落地 → 头绕颈旋转 → 上身绕髋旋转并加颠簸；腿脚点补 root 偏移匹配 `_push_root`）；修掉背面左右镜像（仅 `left` 做 x 镜像）与躯干/头/重心不随姿势的问题；`_draw_skeleton` 改用该 helper。静态角标改写为“静态四向（未选动作；R2 不含影子）”；动作模式开启锚点或包围盒时角标追加“· 锚点/包围盒为静态基准”。
+- **拄拐/扶墙不再叠画原手持物**（`render/character_renderer.gd`）：`_draw_props` 顶部判断，`pose.prop == "staff"` 且 `hand_prop` 样式不是 `"cane"` 时直接返回，由自动手杖接管右手；原本拿拐杖的角色仍正常由 `_draw_props` 绘制。农人拿锄头选「拄拐/扶墙」不再出现两根长杆重叠。
+- **导出界面补齐**（`ui/paperdoll_panel.gd`）：预览上方新增第三行“动作导出”：比例下拉（1×/2×/3×/4×，默认 1×）、导出根目录输入框（默认 `CsPaths.PAPERDOLL_EXPORTS_DIR`，按 `pd_<archetype>_<hash8>/animation/<action>/` 归档）、【导出全部 7 个动作】按钮；`export_current_action(options={})` / `export_all_actions(options={})` 透传选项；新增 `get_export_scale()` / `get_export_base_dir()`；`_validated_export_options()` 拒绝非 `res://` 开头或含 `..` 的目录并红字报错；单动作状态栏提示比例/单格尺寸，全部动作汇总成功失败数与文件数。删除无效的 `Guard.validate(_spec).is_empty()` 死判断。
+- **动作模式拖参数滑杆即时同步**（`ui/paperdoll_panel.gd`）：`_on_param_slider_changed` 在动作模式下立即按当前方向当前帧重算并写回 `_anim_tex`，同步 `set_animation_frames` 与 `set_character(_spec, pose)` 后再走 0.18 秒全量刷新，不再短暂跳回静态或延迟一帧。
+- **导出器健壮性**（`motion/animation_exporter.gd`）：记录 `dir_preexisted`；建目录后各失败路径统一走 `_export_fail()`：本次新建目录整目录清理，覆盖已有目录时保留原文件只报错；`character_spec.json` 打不开时返回失败不再静默跳过；`export_all_actions` 返回实际使用的 `base_dir`（尊重 `options.base_dir`）。
+- **文案与版本同步**（`workshop_root.gd` / `plugin.cfg` / `core/paths.gd` / `tests/v22_feature_test.gd`）：五工坊说明、提示、帮助文本、技术详情与初始状态栏同步新导出能力、骨架联动、1–4× 与自定义目录；技术详情首行去掉写死的 `v2.8.0：` 改读运行时版本；`plugin.cfg` 升 **2.8.1**；`v22_feature_test` 版本断言同步 2.8.1（manifest generator 断言仍匹配 `CharacterStudio 2.8`）。
+- **版本与测试（2026-12-20）**：`compile_check` **68/0**；`paperdoll_r2_formula_test` **61/0**；`paperdoll_r2_motion_test` **43/0**（新增拄拐接管手持物 + 行走对照 2 项）；`paperdoll_r2_export_test` **76/0**（新增 `export_all_actions` 返回实际 `base_dir` 1 项）；`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **64/0**（新增导出比例/目录默认值、背面抬手与左侧捂伤骨架叠加坐标、动作模式滑杆即时重算且保留姿态、2× 自定义目录 384×576 导出、非法目录拒导、UI 导出全部 7 动作等 11 项；各 11 张真窗截图含 `10_skeleton_up_raise.png`、`11_skeleton_left_injured_hold.png`）；R1 六套复跑 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0；`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败仍为既有队列主线程帧间隔 <1500ms 性能断言 1521ms，阈值未改、失败日志保留）。新日志在 `build/stage_studio/paperdoll_test/r2_fix_logs/`，R2 输出刷新在 `r2/`，`r2_logs/` 旧日志与 `r1/` 正式证据未覆盖。
+- **如实边界**：仍不含影子图（留后续）、批量抽屉、完整角色包、自定义动作曲线编辑器；动作模式下锚点/包围盒叠加仍是静态基准（角标已明示）；依然不改游戏源码与旧 NPC 素材。
+
 ## v2.8.0（2026-12-20）· 随机人物工坊 R2：遮挡修复 + 形状化人体公式 + 骨架动作 + 四向行走/动作帧预览与导出
 
 在 v2.7.0 R1 基础上完成 R2；独立第五入口、R1 存档、静态四向预览与静态导出继续兼容，不删旧能力、不改游戏源码与旧 NPC 素材；影子模块留 R3。

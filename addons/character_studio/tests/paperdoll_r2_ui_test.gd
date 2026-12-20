@@ -221,14 +221,20 @@ func _run_gui(win_size: Vector2i) -> void:
 	var btn_next: Button = pd.get("_btn_frame_next") as Button
 	var lbl: Label = pd.get("_lbl_frame") as Label
 	var btn_exp: Button = pd.get("_btn_export_action") as Button
-	_check(opt != null and btn_play != null and btn_prev != null and btn_next != null and lbl != null and btn_exp != null, "R2 动作控件全部创建（下拉/播放/上一帧/下一帧/帧号/导出动作帧）")
-	if opt == null or btn_play == null or btn_prev == null or btn_next == null or lbl == null or btn_exp == null:
+	var scale_opt: OptionButton = pd.get("_export_scale_opt") as OptionButton
+	var dir_edit: LineEdit = pd.get("_export_dir_edit") as LineEdit
+	var btn_exp_all: Button = pd.get("_btn_export_all") as Button
+	var widgets_list: Array = [opt, btn_play, btn_prev, btn_next, lbl, btn_exp, scale_opt, dir_edit, btn_exp_all]
+	_check(opt != null and btn_play != null and btn_prev != null and btn_next != null and lbl != null and btn_exp != null and scale_opt != null and dir_edit != null and btn_exp_all != null, "R2 动作与导出控件全部创建（下拉/播放/逐帧/帧号/导出动作帧/导出比例/导出目录/导出全部动作）")
+	if opt == null or btn_play == null or btn_prev == null or btn_next == null or lbl == null or btn_exp == null or scale_opt == null or dir_edit == null or btn_exp_all == null:
 		return
+	_check(scale_opt.item_count == 4 and scale_opt.get_selected_id() == 1 and scale_opt.get_item_text(0) == "1×" and scale_opt.get_item_text(3) == "4×", "导出比例下拉 4 项（1×/2×/3×/4×），默认 1×", "id=%d count=%d" % [scale_opt.get_selected_id(), scale_opt.item_count])
+	_check(dir_edit.text == CsPaths.PAPERDOLL_EXPORTS_DIR and btn_exp_all.text.find("全部") >= 0, "动作导出目录默认指向 build/stage_studio/exports/paperdoll；有【导出全部 7 个动作】按钮", dir_edit.text)
 	_check(opt.item_count == 8, "动作下拉 8 项：静态四向 + 7 套动作", "count=%d" % opt.item_count)
 	_check(opt.get_item_text(0) == "静态四向" and String(opt.get_item_metadata(1)) == "stand" and String(opt.get_item_metadata(7)) == "raise", "动作下拉第 1 项静态四向、第 2..8 项为 7 套动作（顺序 stand→raise）", opt.get_item_text(0) + " / " + opt.get_item_text(1) + " … " + opt.get_item_text(7))
 	var widgets_ok := true
 	var out_bad: Array = []
-	for w in [opt, btn_play, btn_prev, btn_next, lbl, btn_exp]:
+	for w in widgets_list:
 		var wc: Control = w as Control
 		if not wc.is_visible_in_tree():
 			widgets_ok = false
@@ -438,6 +444,56 @@ func _run_gui(win_size: Vector2i) -> void:
 	btn_next.emit_signal("pressed")
 	await _frames(4)
 	await _shot("08_raise_down_frame2.png")
+
+	# 动作模式下骨架叠加：背面不镜像、侧视躯干/头随姿态俯仰（R2.8.1 修复）
+	prev.call("set_overlay", "skeleton", true)
+	pd.call("set_direction", "up")
+	_ui_pick_action(pd, "raise")
+	await _frames(6)
+	var up_j: Dictionary = prev.call("get_posed_skeleton_joints") as Dictionary
+	var up_wr: Vector2 = up_j.get("wrist_R", Vector2.ZERO)
+	var up_wl: Vector2 = up_j.get("wrist_L", Vector2.ZERO)
+	_check(up_wr.x > 10.0 and up_wl.x < -10.0 and up_wr.y > up_wl.y + 40.0, "动作骨架叠加（背面抬手）：右手骨架在屏幕右侧且高于左手（背面不再左右镜像）", "wrist_R=%s wrist_L=%s" % [str(up_wr), str(up_wl)])
+	await _shot("10_skeleton_up_raise.png")
+	pd.call("set_direction", "left")
+	_ui_pick_action(pd, "injured_hold")
+	await _frames(6)
+	var side_j: Dictionary = prev.call("get_posed_skeleton_joints") as Dictionary
+	var side_head: Vector2 = side_j.get("head_top", Vector2.ZERO)
+	var side_pelvis: Vector2 = side_j.get("pelvis", Vector2.ZERO)
+	_check(side_head.x < -6.0 and absf(side_pelvis.x) < 3.0 and side_head.y > side_pelvis.y + 80.0, "动作骨架叠加（左侧捂伤）：头与脊柱随躯干前倾向左偏，不再笔直停在原地", "head_top=%s pelvis=%s" % [str(side_head), str(side_pelvis)])
+	await _shot("11_skeleton_left_injured_hold.png")
+	prev.call("set_overlay", "skeleton", false)
+	pd.call("set_direction", "down")
+	await _frames(4)
+
+	# 动作模式下拖参数滑杆：当前动作当前帧立即重算并保留姿态（不等 0.18s 定时器）
+	_ui_pick_action(pd, "walk")
+	await _frames(6)
+	var pw: Dictionary = pd.get("_param_widgets") as Dictionary
+	var hs_w: Dictionary = pw.get("head_scale", {}) as Dictionary
+	var sl_p: HSlider = hs_w.get("slider", null) as HSlider
+	if sl_p != null:
+		var old_hs: float = sl_p.value
+		var new_hs: float = clampf(old_hs + 0.03, sl_p.min_value, sl_p.max_value)
+		if absf(new_hs - old_hs) < 0.005:
+			new_hs = clampf(old_hs - 0.03, sl_p.min_value, sl_p.max_value)
+		var before_walk: Texture2D = (pd.call("get_animation_textures").get("down", []) as Array)[0] as Texture2D
+		var before_walk_bytes: PackedByteArray = _tex_bytes(before_walk)
+		pd.call("_on_param_slider_changed", new_hs, "head_scale")
+		await _frames(2)
+		var after_walk_arr: Array = pd.call("get_animation_textures").get("down", []) as Array
+		var after_walk: Texture2D = null
+		if after_walk_arr.size() > 0:
+			after_walk = after_walk_arr[0] as Texture2D
+		var pinfo: Dictionary = prev.get("spec_info") as Dictionary
+		var ppose_raw: Variant = pinfo.get("pose", {})
+		var ppose: Dictionary = ppose_raw if ppose_raw is Dictionary else {}
+		_check(after_walk != null and after_walk != before_walk and _tex_bytes(after_walk) != before_walk_bytes, "动作模式下拖参数滑杆：当前动作当前帧立即按新参数重算（不等 0.18 秒定时器）", "head_scale %.3f→%.3f" % [old_hs, new_hs])
+		_check(String(ppose.get("action", "")) == "walk" and int(ppose.get("frame", -1)) == 0 and absf(CharacterSpec.get_param(pd.get("_spec") as Dictionary, "head_scale", -1.0) - new_hs) < 0.001, "动作模式下拖参数滑杆：预览姿态仍是当前动作 walk 第 0 帧（不跳回静态）且参数已生效", str(ppose.get("action", "")))
+		pd.call("_on_param_slider_changed", old_hs, "head_scale")
+		pd.call("_on_param_drag_ended", false)
+		await _frames(5)
 	# 动作模式下换人物/改参数后动作帧重算（preset 切换再切回 clean_youth）
 	_ui_pick_action(pd, "walk")
 	await _frames(5)
@@ -499,6 +555,58 @@ func _run_gui(win_size: Vector2i) -> void:
 	await _shot("09_action_exported.png")
 	if exp_dir2 != "":
 		_rmtree(CsPaths.abs_path(exp_dir2))
+	# UI 导出比例 + 自定义 res:// 目录：2× walk 导出到 ui_export_<tag>/ui_scale2
+	_ui_pick_action(pd, "walk")
+	await _frames(6)
+	var custom_scale2 := _export_out.path_join("ui_scale2")
+	scale_opt.select(1)
+	dir_edit.text = custom_scale2
+	await _frames(2)
+	_check(int(pd.call("get_export_scale")) == 2 and String(pd.call("get_export_base_dir")) == custom_scale2, "导出设置：选 2× + 自定义 res:// 目录后面板读到比例 2、目录一致", "%d / %s" % [int(pd.call("get_export_scale")), String(pd.call("get_export_base_dir"))])
+	btn_exp.emit_signal("pressed")
+	await _frames(10)
+	var exp_dir3: String = String(pd.call("get_last_action_export_dir"))
+	var exp3_ok := exp_dir3.begins_with(custom_scale2) and exp_dir3.find("/pd_clean_youth_") > 0 and exp_dir3.ends_with("/animation/walk")
+	var frame3_img: Image = null
+	if exp3_ok:
+		frame3_img = Image.load_from_file(CsPaths.abs_path(exp_dir3.path_join("frames/down/000.png")))
+	var meta3_ok := false
+	if exp3_ok:
+		var parsed3: Variant = JSON.parse_string(FileAccess.get_file_as_string(CsPaths.abs_path(exp_dir3.path_join("frames_meta.json"))))
+		if parsed3 is Dictionary:
+			var m3: Dictionary = parsed3 as Dictionary
+			var cell3_raw: Variant = m3.get("cell", [0, 0])
+			var cell3: Array = cell3_raw if cell3_raw is Array else [0, 0]
+			meta3_ok = absf(float(m3.get("scale", 0)) - 2.0) < 0.001 and int(cell3[0]) == 384
+	_check(exp3_ok and frame3_img != null and frame3_img.get_width() == 384 and frame3_img.get_height() == 576 and meta3_ok, "UI 选 2× 后点【导出动作帧】：输出到自定义目录，单帧 384×576、frames_meta scale=2", exp_dir3)
+	_check(_status_has("已导出动作帧「普通行走」") and _status_has("2× 单格 384 × 576"), "状态栏提示 2× 单格 384 × 576 与导出目录", _last_status())
+	if exp3_ok:
+		_rmtree(CsPaths.abs_path(custom_scale2))
+	# 非法导出目录（非 res://）被拒，不创建目录
+	dir_edit.text = "assets/paperdoll"
+	scale_opt.select(0)
+	await _frames(2)
+	btn_exp.emit_signal("pressed")
+	await _frames(4)
+	_check(_status_has("导出目录请用 res:// 开头") and not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://assets/paperdoll")), "导出目录不是 res:// 开头：报错并拒绝导出", _last_status())
+	# UI【导出全部 7 个动作】：按当前比例/目录一次导出 7 套
+	var custom_all := _export_out.path_join("ui_all_actions")
+	dir_edit.text = custom_all
+	await _frames(2)
+	btn_exp_all.emit_signal("pressed")
+	await _frames(10)
+	var cur_spec_all: Dictionary = pd.get("_spec") as Dictionary
+	var all_char_dir := custom_all.path_join("pd_%s_%s" % [String(cur_spec_all.get("archetype", "")), CharacterSpec.state_hash(cur_spec_all).substr(0, 8)])
+	var all_missing: Array = []
+	for aid_all in ACTIONS:
+		if not FileAccess.file_exists(CsPaths.abs_path(all_char_dir.path_join("animation").path_join(String(aid_all)).path_join("%s.tres" % String(aid_all)))):
+			all_missing.append(aid_all)
+	_check(all_missing.is_empty() and _status_has("已导出全部 7 个动作") and _status_has("共 238 个文件"), "UI 点【导出全部 7 个动作】：7 套动作各自生成 .tres 并提示共 238 个文件", str(all_missing) + " / " + _last_status())
+	if DirAccess.dir_exists_absolute(CsPaths.abs_path(custom_all)):
+		_rmtree(CsPaths.abs_path(custom_all))
+	dir_edit.text = CsPaths.PAPERDOLL_EXPORTS_DIR
+	scale_opt.select(0)
+	await _frames(2)
 	# 清理导出根（仅当测试前没有、且现在只剩空目录时）
 	if not pre_had and DirAccess.dir_exists_absolute(pre_export_abs):
 		_rmtree(pre_export_abs)

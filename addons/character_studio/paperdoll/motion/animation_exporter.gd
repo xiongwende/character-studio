@@ -57,6 +57,7 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 	var cell_h := CELL_H * scale
 	var dir := action_export_dir(spec, action_id, options)
 	var dir_abs := CsPaths.abs_path(dir)
+	var dir_preexisted := DirAccess.dir_exists_absolute(dir_abs)
 	var err := DirAccess.make_dir_recursive_absolute(dir_abs)
 	if err != OK and err != ERR_ALREADY_EXISTS:
 		return {"ok": false, "error": "建不了导出目录：%s（错误码 %d）" % [dir, err], "dir": dir, "files": []}
@@ -68,15 +69,15 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 		var fd_abs := CsPaths.abs_path(frames_dir)
 		var e0 := DirAccess.make_dir_recursive_absolute(fd_abs)
 		if e0 != OK and e0 != ERR_ALREADY_EXISTS:
-			return {"ok": false, "error": "建不了帧目录：%s" % frames_dir, "dir": dir, "files": files}
+			return _export_fail(dir, dir_abs, dir_preexisted, "建不了帧目录：%s" % frames_dir)
 		var list: Array = []
 		for i in range(frames):
 			var img: Image = CharacterRenderer.render(spec, d, {"scale": scale, "supersample": ss, "action": action_id, "frame": i})
 			if img == null or img.is_empty() or img.get_width() != cell_w or img.get_height() != cell_h:
-				return {"ok": false, "error": "第 %s 向第 %d 帧渲染尺寸异常" % [d, i], "dir": dir, "files": files}
+				return _export_fail(dir, dir_abs, dir_preexisted, "第 %s 向第 %d 帧渲染尺寸异常" % [d, i])
 			var p_abs := fd_abs.path_join("%03d.png" % i)
 			if img.save_png(p_abs) != OK:
-				return {"ok": false, "error": "写帧失败：%s" % p_abs, "dir": dir, "files": files}
+				return _export_fail(dir, dir_abs, dir_preexisted, "写帧失败：%s" % p_abs)
 			list.append("%03d.png" % i)
 			files.append(frames_dir.path_join("%03d.png" % i))
 		frame_meta[d] = list
@@ -85,7 +86,7 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 	var sheets_abs := CsPaths.abs_path(sheets_dir)
 	var e1 := DirAccess.make_dir_recursive_absolute(sheets_abs)
 	if e1 != OK and e1 != ERR_ALREADY_EXISTS:
-		return {"ok": false, "error": "建不了精灵表目录：%s" % sheets_dir, "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "建不了精灵表目录：%s" % sheets_dir)
 	var all_sheet := Image.create(cell_w * frames, cell_h * DIRS.size(), false, Image.FORMAT_RGBA8)
 	all_sheet.fill(Color(0, 0, 0, 0))
 	var all_paper := Image.create(cell_w * frames, cell_h * DIRS.size(), false, Image.FORMAT_RGBA8)
@@ -98,7 +99,7 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 		for i2 in range(frames):
 			var one := Image.load_from_file(fd2.path_join("%03d.png" % i2))
 			if one == null or one.is_empty():
-				return {"ok": false, "error": "回读帧失败：%s/%03d.png" % [d2, i2], "dir": dir, "files": files}
+				return _export_fail(dir, dir_abs, dir_preexisted, "回读帧失败：%s/%03d.png" % [d2, i2])
 			if one.get_format() != Image.FORMAT_RGBA8:
 				one.convert(Image.FORMAT_RGBA8)
 			strip.blit_rect(one, Rect2i(0, 0, cell_w, cell_h), Vector2i(i2 * cell_w, 0))
@@ -107,11 +108,11 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 		var sheet_res := sheets_dir.path_join("%s.png" % d2)
 		var wr := CtexWriter.write_lossless_png(strip, sheet_res)
 		if not bool(wr.get("ok", false)):
-			return {"ok": false, "error": "写精灵表/纹理失败：%s" % String(wr.get("error", "")), "dir": dir, "files": files}
+			return _export_fail(dir, dir_abs, dir_preexisted, "写精灵表/纹理失败：%s" % String(wr.get("error", "")))
 		files.append(sheet_res)
 	files.append(sheets_dir.path_join("all_directions.png"))
 	if all_sheet.save_png(CsPaths.abs_path(sheets_dir.path_join("all_directions.png"))) != OK:
-		return {"ok": false, "error": "写四向总表失败", "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "写四向总表失败")
 	files.append(dir.path_join("preview.png"))
 	# 宣纸底联系表加行分隔细线，便于肉眼分辨方向行
 	for row2 in range(1, DIRS.size()):
@@ -119,32 +120,33 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 		for x in range(all_paper.get_width()):
 			all_paper.set_pixel(x, ly, PAPER_COLOR.darkened(0.25))
 	if all_paper.save_png(CsPaths.abs_path(dir.path_join("preview.png"))) != OK:
-		return {"ok": false, "error": "写 preview.png 失败", "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "写 preview.png 失败")
 	# 3) SpriteFrames .tres + 预览 .tscn
 	var built := build_sprite_frames_text(dir, action_id, frames, fps, loop, cell_w, cell_h)
 	if not bool(built.get("ok", false)):
-		return {"ok": false, "error": String(built.get("error", "生成 SpriteFrames 失败")), "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, String(built.get("error", "生成 SpriteFrames 失败")))
 	var tres_res := dir.path_join("%s.tres" % action_id)
 	var ft := FileAccess.open(CsPaths.abs_path(tres_res), FileAccess.WRITE)
 	if ft == null:
-		return {"ok": false, "error": "写不了 %s" % tres_res, "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "写不了 %s" % tres_res)
 	ft.store_string(String(built["tres_text"]))
 	ft.close()
 	files.append(tres_res)
 	var tscn_res := dir.path_join("%s_preview.tscn" % action_id)
 	var fn := FileAccess.open(CsPaths.abs_path(tscn_res), FileAccess.WRITE)
 	if fn == null:
-		return {"ok": false, "error": "写不了 %s" % tscn_res, "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "写不了 %s" % tscn_res)
 	fn.store_string(String(built["tscn_text"]))
 	fn.close()
 	files.append(tscn_res)
 	# 4) character_spec.json + frames_meta.json
 	var spec_res := dir.path_join("character_spec.json")
 	var fs := FileAccess.open(CsPaths.abs_path(spec_res), FileAccess.WRITE)
-	if fs != null:
-		fs.store_string(CharacterSpec.to_json(spec))
-		fs.close()
-		files.append(spec_res)
+	if fs == null:
+		return _export_fail(dir, dir_abs, dir_preexisted, "写不了 %s" % spec_res)
+	fs.store_string(CharacterSpec.to_json(spec))
+	fs.close()
+	files.append(spec_res)
 	var h := CharacterSpec.state_hash(spec)
 	var meta := {
 		"format": "character_studio_paperdoll_frames_v2",
@@ -192,7 +194,7 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 	var meta_res := dir.path_join("frames_meta.json")
 	var fm := FileAccess.open(CsPaths.abs_path(meta_res), FileAccess.WRITE)
 	if fm == null:
-		return {"ok": false, "error": "写不了 frames_meta.json", "dir": dir, "files": files}
+		return _export_fail(dir, dir_abs, dir_preexisted, "写不了 frames_meta.json")
 	fm.store_string(JSON.stringify(meta, "  "))
 	fm.close()
 	files.append(meta_res)
@@ -204,16 +206,45 @@ static func export_action(spec: Dictionary, action_id: String, options: Dictiona
 
 
 static func export_all_actions(spec: Dictionary, options: Dictionary = {}) -> Dictionary:
-	## 一次导出 7 个动作；任一失败即停止并返回已完成列表
+	## 逐个导出全部 7 个动作并汇总 done / failed（某个动作失败也会继续导出其余动作）
 	var done: Array = []
 	var failed: Array = []
+	var base_dir := String(options.get("base_dir", ""))
+	if base_dir == "":
+		base_dir = character_export_dir(spec)
 	for aid in PoseLibrary.action_ids():
 		var r := export_action(spec, String(aid), options)
 		if bool(r.get("ok", false)):
 			done.append({"action": aid, "dir": r["dir"], "files": (r["files"] as Array).size()})
 		else:
 			failed.append({"action": aid, "error": r.get("error", "")})
-	return {"ok": failed.is_empty(), "done": done, "failed": failed, "base_dir": character_export_dir(spec)}
+	return {"ok": failed.is_empty(), "done": done, "failed": failed, "base_dir": base_dir}
+
+
+static func _export_fail(dir_res: String, dir_abs: String, dir_preexisted: bool, msg: String) -> Dictionary:
+	## 本次新建的导出目录在失败时整目录清掉，避免留下“半套帧”；覆盖已有目录时保留原有文件，仅报错
+	if not dir_preexisted and DirAccess.dir_exists_absolute(dir_abs):
+		_rmtree_abs(dir_abs)
+	return {"ok": false, "error": msg, "dir": dir_res, "files": []}
+
+
+static func _rmtree_abs(abs_path: String) -> void:
+	if not DirAccess.dir_exists_absolute(abs_path):
+		return
+	var d := DirAccess.open(abs_path)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var nm := d.get_next()
+	while nm != "":
+		var p := abs_path.path_join(nm)
+		if d.current_is_dir():
+			_rmtree_abs(p)
+		else:
+			DirAccess.remove_absolute(p)
+		nm = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_path)
 
 
 static func _frame_durations(frames: int, fps: int) -> Array:

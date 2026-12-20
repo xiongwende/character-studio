@@ -343,6 +343,7 @@ func _run() -> void:
 	var all_r: Dictionary = AnimationExporter.export_all_actions(spec2, {"base_dir": out_all, "scale": 1, "supersample": 1})
 	var dt_all := Time.get_ticks_msec() - t1
 	_check(bool(all_r.get("ok", false)) and (all_r.get("failed", []) as Array).is_empty(), "export_all_actions 7 动作全部成功", "耗时 %d ms" % dt_all)
+	_check(String(all_r.get("base_dir", "")) == out_all, "export_all_actions 返回实际使用的 base_dir（尊重 options.base_dir）", String(all_r.get("base_dir", "")))
 	var done_acts: Array = []
 	for it in all_r.get("done", []):
 		done_acts.append(String((it as Dictionary).get("action", "")))

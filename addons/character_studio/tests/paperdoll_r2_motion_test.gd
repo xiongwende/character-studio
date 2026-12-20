@@ -462,6 +462,29 @@ func _run() -> void:
 				back_changed += 1
 	_check(back_changed <= 4, "加背篓背挂：正面脸部中央像素几乎不变（背挂不会从脸上冒出来）", "changed=%d" % back_changed)
 
+	# C6 拄拐/扶墙动作的自动手杖接管右手：已有手持物（如锄头）时不再叠画原道具，避免两根长杆重叠
+	var sp_hoe := _spec_preset("sturdy_farmer", 20261220).duplicate(true)
+	var sl_hoe: Dictionary = (sp_hoe.get("slots", {}) as Dictionary).duplicate(true)
+	sl_hoe["hand_prop"] = "prop_hoe"
+	sp_hoe["slots"] = sl_hoe
+	var sp_empty := sp_hoe.duplicate(true)
+	var sl_empty: Dictionary = (sp_empty.get("slots", {}) as Dictionary).duplicate(true)
+	sl_empty["hand_prop"] = "prop_none"
+	sp_empty["slots"] = sl_empty
+	var cane_diff_dirs: Array = []
+	var walk_same_dirs: Array = []
+	for d6 in ["down", "up", "left", "right"]:
+		var im_hoe: Image = CharacterRenderer.render(sp_hoe, String(d6), {"scale": 1, "supersample": 1, "action": "cane", "frame": 0})
+		var im_none: Image = CharacterRenderer.render(sp_empty, String(d6), {"scale": 1, "supersample": 1, "action": "cane", "frame": 0})
+		if im_hoe == null or im_none == null or im_hoe.get_data() != im_none.get_data():
+			cane_diff_dirs.append(d6)
+		var w_hoe: Image = CharacterRenderer.render(sp_hoe, String(d6), {"scale": 1, "supersample": 1, "action": "walk", "frame": 0})
+		var w_none: Image = CharacterRenderer.render(sp_empty, String(d6), {"scale": 1, "supersample": 1, "action": "walk", "frame": 0})
+		if w_hoe == null or w_none == null or w_hoe.get_data() == w_none.get_data():
+			walk_same_dirs.append(d6)
+	_check(cane_diff_dirs.is_empty(), "拄拐/扶墙动作：拿锄头的角色与空手角色画面一致（自动手杖接管右手，不再叠画原道具）", str(cane_diff_dirs))
+	_check(walk_same_dirs.is_empty(), "对照：普通行走时锄头仍正常画在手里（手持物未被全局禁用）", str(walk_same_dirs))
+
 	_finish()
 
 

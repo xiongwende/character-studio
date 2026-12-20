@@ -2823,6 +2823,11 @@ static func _draw_props(ctx: Dictionary) -> void:
 	var style := _slot_style(ctx, "hand_prop", "none")
 	if style == "none":
 		return
+	# R2.8.1：「拄拐/扶墙」动作的自动支撑手杖接管右手：原来拿锄头/提篮/书卷等时不再叠画原道具，
+	# 避免一根长杆和自动手杖重叠成“带拐钩的怪杆”；原本就配拐杖（style=="cane"）的仍由下面正常画拐杖。
+	var pose_raw: Variant = ctx.get("pose", {})
+	if pose_raw is Dictionary and String((pose_raw as Dictionary).get("prop", "none")) == "staff" and style != "cane":
+		return
 	var col: Dictionary = ctx["col"]
 	var p: Dictionary = ctx["p"]
 	var outline: Color = ctx["outline"]

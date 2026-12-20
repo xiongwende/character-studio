@@ -15,6 +15,13 @@ const DIR_LABELS := {"down": "正面", "up": "背面", "left": "左侧", "right"
 const BASE_SIZE := Vector2(192.0, 288.0)
 const ANCHOR := Vector2(96.0, 270.0)
 const SAFE_LOCAL := Rect2(-82.0, -4.0, 164.0, 260.0)  # 局部 x∈[-82,82], y∈[-4,256]
+const LEG_JOINT_NAMES: Array[String] = [
+	"hip_L", "thigh_mid_L", "knee_L", "shin_mid_L", "ankle_L", "heel_L", "toe_L", "ball_L", "toe_tip_L",
+	"hip_R", "thigh_mid_R", "knee_R", "shin_mid_R", "ankle_R", "heel_R", "toe_R", "ball_R", "toe_tip_R",
+]
+const HEAD_JOINT_NAMES: Array[String] = [
+	"head", "head_top", "chin", "eye_L", "eye_R", "nose_tip", "mouth", "ear_L", "ear_R", "head_side_L", "head_side_R",
+]
 
 var current_dir := "down"
 var show_safe := false
@@ -188,8 +195,10 @@ func _draw() -> void:
 	var tag := ""
 	if is_animation_mode() and action_id != "":
 		tag = "%s · %s · 第 %d/%d 帧 · %dfps" % [String(DIR_LABELS.get(current_dir, current_dir)), action_label, frame_index + 1, maxi(1, frame_count), frame_fps]
+		if show_anchors or show_bbox:
+			tag += " · 锚点/包围盒为静态基准"
 	else:
-		tag = "%s · 静态（R1 不含动画/影子）" % String(DIR_LABELS.get(current_dir, current_dir))
+		tag = "%s · 静态四向（未选动作；R2 不含影子）" % String(DIR_LABELS.get(current_dir, current_dir))
 	var tag_w := f2.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 14.0
 	draw_rect(Rect2(14.0, 12.0, tag_w, 20.0), Color(0.08, 0.10, 0.11, 0.72), true)
 	draw_string(f2, Vector2(21.0, 26.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f0cf88"))
@@ -238,44 +247,49 @@ func _draw_metric_bbox(mr: Rect2) -> void:
 	draw_rect(r, Color(0.46, 0.76, 0.88, 0.9), false, 1.4)
 
 
-func _joints_for_side(flip_x: bool) -> Dictionary:
-	var js := {}
-	var y_hip := float(spec_info["y_hip"])
-	var torso_span := float(spec_info["torso_span"])
-	js["root"] = Vector2.ZERO
-	js["pelvis"] = Vector2(0.0, y_hip)
-	js["spine"] = Vector2(0.0, y_hip + 0.35 * torso_span)
-	js["chest"] = Vector2(0.0, y_hip + 0.68 * torso_span)
-	js["neck"] = Vector2(0.0, float(spec_info["y_shoulder_base"]))
-	js["head"] = Vector2(0.0, float(spec_info["y_chin"]) + 0.45 * float(spec_info["head_h"]))
-	js["head_top"] = Vector2(0.0, float(spec_info["y_top"]))
-	for side in [-1, 1]:
-		var tag := "L" if side < 0 else "R"
-		var a: Dictionary = BodyFormula.arm_chain(spec_info, side, "right")
-		js["shoulder_" + tag] = a["shoulder"]
-		js["elbow_" + tag] = a["elbow"]
-		js["wrist_" + tag] = a["wrist"]
-		var l: Dictionary = BodyFormula.leg_chain(spec_info, side, "right")
-		js["hip_" + tag] = l["hip"]
-		js["knee_" + tag] = l["knee"]
-		js["ankle_" + tag] = l["ankle"]
-	if flip_x:
+func get_posed_skeleton_joints() -> Dictionary:
+	## 叠加层用的骨架点：与 CharacterRenderer 同序变换（root 位移 → 头绕颈 → 上身绕髋 + upper_bob），
+	## 动作模式下跟着当前帧姿态走；背面不镜像（渲染器只有 left 才 flip_x），左侧由 right 镜像得到。
+	if spec_info.is_empty():
+		return {}
+	var view := "right" if (current_dir == "left" or current_dir == "right") else current_dir
+	var sk: Dictionary = BodyFormula.build_skeleton(spec_info, view)
+	var js: Dictionary = (sk.get("joints", {}) as Dictionary).duplicate(true)
+	var pose_raw: Variant = spec_info.get("pose", {})
+	var pose: Dictionary = pose_raw if pose_raw is Dictionary else {}
+	var root_off := Vector2(float(pose.get("root_x", 0.0)), BodyFormula.ground_dy_for(spec_info, view))
+	# build_skeleton 的躯干/手臂点已含 root_off，腿脚点没有；渲染器在根变换统一加，所以这里给腿脚补上
+	for k in LEG_JOINT_NAMES:
+		if js.has(k):
+			js[k] = (js[k] as Vector2) + root_off
+	var head_rad := deg_to_rad(float(pose.get("head_rot_deg", 0.0)))
+	if absf(head_rad) > 0.000001:
+		var hp := Vector2(0.0, float(spec_info["y_shoulder_base"])) + root_off
+		for k in HEAD_JOINT_NAMES:
+			if js.has(k):
+				js[k] = hp + ((js[k] as Vector2) - hp).rotated(head_rad)
+	var torso_rad := deg_to_rad(float(pose.get("torso_rot_deg", 0.0)))
+	var bob := Vector2(0.0, float(pose.get("upper_bob", 0.0)))
+	if absf(torso_rad) > 0.000001 or absf(bob.y) > 0.000001:
+		var pivot := Vector2(0.0, float(spec_info["y_hip"])) + root_off
 		for k in js.keys():
+			if k == "root" or k in LEG_JOINT_NAMES:
+				continue
 			var v: Vector2 = js[k]
-			js[k] = Vector2(-v.x, v.y)
+			if absf(torso_rad) > 0.000001:
+				v = pivot + (v - pivot).rotated(torso_rad)
+			js[k] = v + bob
+	if current_dir == "left":
+		for k in js.keys():
+			var v2: Vector2 = js[k]
+			js[k] = Vector2(-v2.x, v2.y)
 	return js
 
 
 func _draw_skeleton(mr: Rect2) -> void:
-	var joints: Dictionary
-	if current_dir == "left" or current_dir == "right":
-		joints = _joints_for_side(current_dir == "left")
-	else:
-		joints = (BodyFormula.build_skeleton(spec_info, current_dir)["joints"] as Dictionary).duplicate()
-		if current_dir == "up":
-			for k in joints.keys():
-				var v: Vector2 = joints[k]
-				joints[k] = Vector2(-v.x, v.y)
+	var joints: Dictionary = get_posed_skeleton_joints()
+	if joints.is_empty():
+		return
 	var col := Color(0.36, 0.86, 0.88, 0.95)
 	var pairs: Array = [
 		["root", "pelvis"], ["pelvis", "spine"], ["spine", "chest"], ["chest", "neck"], ["neck", "head"], ["head", "head_top"],

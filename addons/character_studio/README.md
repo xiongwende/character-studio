@@ -1,7 +1,15 @@
-# CharacterStudio · 国风 2.5D 工坊（v2.8.0）
+# CharacterStudio · 国风 2.5D 工坊（v2.8.1）
 
 Godot 4.8 编辑器插件：左侧竖导航 + 顶部栏 + 底部任务条的统一工作台，包含 **角色工坊 / 舞台工坊 / 资源包·提示词（ArtPack）/ 建模·烘焙（① 3D 建模 + ② 3D→2D 烘焙 + ③ 矢量设定（可选））/ 随机人物工坊（独立第五入口）** 五个工坊，另有 30 秒使用指南、可选的【AI 生成】通用接口与【工具自检】。
 详细图文说明见仓库 `docs/21-国风2.5D工坊插件使用说明.md`；v2.5/v2.6 任务书与进度见仓库上级计划书（不随 zip 分发）。
+
+## v2.8.1 修复（随机人物工坊 R2.8.1：动作骨架叠加对齐 + 拄拐接管手持物 + 导出界面/健壮性补齐 + 预览同步）
+
+- **骨架叠加跟姿势**：`paperdoll/ui/paperdoll_preview.gd` 新增 `get_posed_skeleton_joints()`，与渲染器同序变换（root 位移/落地 → 头绕颈 → 上身绕髋 + 颠簸 → 腿脚补 root 偏移）；背面抬手不再左右镜像，左侧捂伤/前倾时头与脊柱跟随；静态/动作角标明确“静态四向（未选动作；R2 不含影子）”“锚点/包围盒为静态基准”。
+- **拄拐不再叠画原道具**：`paperdoll/render/character_renderer.gd` 在自动手杖接管右手时跳过原 `hand_prop` 绘制；农人拿锄头选「拄拐/扶墙」只显示手杖，普通行走仍正常拿锄头。
+- **导出界面补齐**：`paperdoll/ui/paperdoll_panel.gd` 新增第三行“动作导出”：比例下拉（1×–4×，默认 1×）、导出根目录输入框（默认 `CsPaths.PAPERDOLL_EXPORTS_DIR`，统一落入 `pd_<archetype>_<hash8>/animation/<action>/`）、【导出全部 7 个动作】按钮；非 `res://` 开头或含 `..` 的目录红字拒导；`export_current_action` / `export_all_actions` 透传 `scale` / `base_dir` 等选项；状态栏提示比例、单格尺寸与文件总数。
+- **滑杆同步与导出器健壮性**：动作模式拖参数滑杆立即重算当前方向当前帧并保留姿态，不等 0.18 秒防抖；`motion/animation_exporter.gd` 失败时对本次新建目录整目录清理（覆盖旧目录只报错保留原文件），`character_spec.json` 写失败改为报错，`export_all_actions` 返回实际 `base_dir`。
+- **版本与实测（2026-12-20）**：`plugin.cfg` 升 `2.8.1`，`workshop_root.gd` 文案/技术详情/子标题同步；`compile_check` **68/0**；R2 测试 `paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **43/0**、`paperdoll_r2_export_test` **76/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **64/0**（各 11 张真窗截图，新增骨架叠加 2 张）；R1 六套 `43/42/63/26/46/26` 全 0 失败；R1 UI 兼容副本 1280/1920 均 **95/0**；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0；`v22_feature_test` **144 PASS / 1 FAIL**（既有队列主线程帧间隔 <1500ms 性能断言 1521ms，阈值未改、失败日志保留）。新日志在 `build/stage_studio/paperdoll_test/r2_fix_logs/`，R2 输出刷新在 `r2/`，`r2_logs/` 旧日志与 `r1/` 正式证据未覆盖。
 
 ## v2.8.0 新增（随机人物工坊 R2：遮挡修复 + 形状化人体公式 + 骨架动作 + 四向行走/动作帧预览与导出）
 
@@ -193,7 +201,7 @@ addons/character_studio/
 ## 命令与测试（工程根目录执行）
 
 ```powershell
-python tools/package_character_studio.py        # 打 zip → dist/releases/character-studio-v<plugin.cfg 版本>.zip（当前 v2.8.0）
+python tools/package_character_studio.py        # 打 zip → dist/releases/character-studio-v<plugin.cfg 版本>.zip（当前 v2.8.1）
 godot --headless --path . --script res://addons/character_studio/tests/compile_check.gd
 godot --headless --path . --script res://addons/character_studio/tests/paperdoll_schema_test.gd
 godot --headless --path . --script res://addons/character_studio/tests/paperdoll_guard_test.gd
@@ -227,6 +235,7 @@ godot --path . --resolution 1920x1080 res://addons/character_studio/tests/worksh
 cmd /c tools\build-and-test.cmd
 ```
 
+v2.8.1 实测（2026-12-20）：`compile_check` **68/68**（EXIT=0）；`paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **43/0**、`paperdoll_r2_export_test` **76/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **64 PASS / 0 FAIL**（EXIT=0，各 11 张真窗截图、新增 `10_skeleton_up_raise.png` / `11_skeleton_left_injured_hold.png`；输出与报告在 `build/stage_studio/paperdoll_test/r2/`、新日志 `r2_fix_logs/`、旧日志 `r2_logs/` 保留）；R1 六套 headless 复跑 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**（`r2/compat_r1/`，R1 正式证据 `r1/` 未覆盖）；旧回归 `v25_t1_t3` **50/0**、`v25_t4` **39/0**、`v25_t5` **81/0**、`character_summary` **117/0**、`v26_vector3d` **93/0**（均 EXIT=0）；`v22_feature_test` **144 PASS / 1 FAIL**（唯一失败仍为既有队列主线程帧间隔 <1500ms 性能断言 1521ms，阈值未改、失败日志保留）
 v2.8.0 实测（2026-12-20）：`compile_check` **68/68**（EXIT=0）；R2 测试 `paperdoll_r2_formula_test` **61/0**、`paperdoll_r2_motion_test` **41/0**、`paperdoll_r2_export_test` **75/0**、`paperdoll_r2_ui_test` 1280×720 与 1920×1080 均 **53 PASS / 0 FAIL**（EXIT=0，各 9 张真窗截图、`ui_export_1280|1920/` walk/cane 导出样本；输出与报告在 `build/stage_studio/paperdoll_test/r2/`、日志 `r2_logs/`）；R1 六套 headless 复跑 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R1 UI 兼容副本 1280/1920 均 **95/0**（`r2/compat_r1/`，R1 正式证据 `r1/` 未覆盖）；旧回归 `v25_t1_t3` **50/0**、`v25_t4` **39/0**、`v25_t5` **81/0**、`character_summary` **117/0**、`v26_vector3d` **93/0**（均 EXIT=0）；22_feature_test **144 PASS / 1 FAIL**（唯一失败仍为既有队列主线程帧间隔 <1500ms 性能断言，阈值未改、失败日志保留）
 v2.7.0 实测（2026-12-20）：`compile_check` **65/65**（EXIT=0）；`paperdoll_schema_test` **43/0**、`paperdoll_guard_test` **42/0**（含 8 母版 × 67 参数软/硬端点各 1072 例全过与极端组合拦截）、`paperdoll_formula_test` **63/0**、`paperdoll_leg_test` **26/0**（10 个腿槽逐项换件像素差异）、`paperdoll_part_rules_test` **46/0**、`paperdoll_determinism_test` **26/0**；`paperdoll_r1_ui_test` 1280×720 与 1920×1080 均 **95 PASS / 0 FAIL**（EXIT=0，各 7 张实窗截图、导出样本 7 文件、报告与日志归档 `build/stage_studio/paperdoll_test/r1/`）；旧回归 `v25_t1_t3` **50/0**、`v25_t4` **39/0**、`v25_t5` **81/0**、`character_summary` **117/0**、`v26_vector3d` **93/0**（均 EXIT=0）；`v22_feature_test` **144 PASS / 1 FAIL**（既有队列主线程帧间隔 <1500ms 性能断言，本轮 2412ms，阈值未改、失败日志保留）；证据 8 母版×四向、50 种子联系表、12 极限样张全部生成并通过严格校验。
 v2.6.0 实测（2026-12-20）：`compile_check` **49/49**（EXIT=0）；新增 `v26_vector3d_test` 1280/1920 均 **68 PASS / 0 FAIL**（EXIT=0，各 13 张实窗截图 + 报告 `build/stage_studio/v260_test_1280|1920/`；覆盖模板/检查反例/导出器/存储/模拟 GLB、人物与物件 UI 全流程、3D 预览、错误态、AI 窗口图生 3D 与带回烘焙页）；旧回归 `v25_t1_t3_test` 1280/1920 均 50/0；`v25_t4_test` 1280/1920 均 39/0；`v25_t5_test` 1280/1920 均 81/0；`character_summary_test` 1280/1920 均 117/0；`artpack_dir_test` 66/0；`tool_update_test` 98/0；`v22_feature_test` 144 PASS / 1 FAIL（唯一失败仍为既有“队列运行期间主线程最大帧间隔 <1500ms”性能断言，本轮 2038ms，阈值未放宽；日志 `build/stage_studio/v260/logs/`）。
@@ -257,6 +266,7 @@ v2.2 实测（2026-12-20，AMD RX 6750 XT）：`compile_check` 29/29；`v22_feat
 
 ## 版本
 
+- v2.8.1（2026-12-20）：随机人物工坊 R2.8.1 复查修复——动作骨架叠加与渲染对齐（背面不镜像、躯干/头随姿态）；拄拐/扶墙自动手杖接管右手、不再叠画锄头等原手持物；UI 新增 1×–4× 比例、自定义 `res://` 目录与【导出全部 7 个动作】；动作模式拖参数滑杆即时重算当前帧并保留姿态；导出失败清理新建目录、`character_spec.json` 写失败报错、`export_all_actions` 返回实际 `base_dir`；`compile_check` 68/68，R2 测试 61/43/76/64+64 全过，R1 六套、R1 UI 兼容与旧回归保持。
 - v2.8.0（2026-12-20）：随机人物工坊 R2——修掉衣服/头饰/背挂/头发穿透脸部与正面杂线；6 套脸型母版与多母版混合曲线轮廓、四眼型/七手型/曲线腿/平滑躯干的新人体公式；骨架扩至核心 20/全部 60 关键点、7 套动作 × 4 向 × 6 帧 @8fps；动作下拉/播放/暂停/逐帧/点中央切帧/方向切换；导出单帧 PNG + 四向精灵表 + 总表 + SpriteFrames `.tres` + 预览 `.tscn` + `frames_meta.json`；R1 旧档只读兼容与一键迁移；`compile_check` 68/68，R2 四套新测试 61/41/75/53+53 全过，R1 六套与 R1 UI 兼容复跑全过。
 - v2.7.0（2026-12-20）：新增独立第五入口「随机人物工坊」R1——67 参数化 2D 矢量平涂底模、8 母版/8 色板、登记部件 171 件与腿部 10 独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过、四向静态预览与 PNG/JSON 导出、保存/载入/坏档拒收；7 个新测试与 5 套旧回归通过；`compile_check` 65/65。
 - v2.6.0（2026-12-20）：建模·烘焙新增「① 矢量设定」子页——标准四格 SVG 模板、SVG 导入检查、导出 3D 输入图（800×1600 白底）、资产清单与来源链、手动导入 GLB 与 3D 预览、AI 通用接口新增 `image_to_3d`（本地模拟器产出占位方块 GLB 并显式标注）；`compile_check` 49/49，新增 `v26_vector3d_test` 68/0（1280/1920），旧回归保持。
