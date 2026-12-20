@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v2.7.0（2026-12-20）· 随机人物工坊 R1：参数化 2D 人物底模 + 部件库 + 默认区间 + 静态四向导出
+
+新增左侧独立第五入口「随机人物工坊」（`addons/character_studio/paperdoll/`），不并入前四个工坊，不删旧能力、不改游戏源码与旧 NPC 素材。
+
+- **入口与兼容**：`workshop_root.gd` 新增独立第五导航按钮 `_pd_nav_btn` 与第五页 `paperdoll_panel`，`TAB_NAMES/TAB_SUBTITLES/TAB_DESCRIPTIONS` 扩为 5 项，`show_tab(0..4)` 与 `_select_tab` 支持五页；旧 `_pages/_tab_buttons/_nav_buttons` 仍保持 4 项兼容；指南更新为“五个工坊……”，保留旧“矢量设定（可选）”“不做也能直接用”原文；第五页完整检查器自动滚动定位参数与角色 JSON。
+- **路径**：`core/paths.gd` 新增 `PAPERDOLL_ROOT`（`res://build/stage_studio/paperdoll`）、`PAPERDOLL_EXPORTS_DIR`（`res://build/stage_studio/exports/paperdoll`）、`PAPERDOLL_TEST_DIR`（`res://build/stage_studio/paperdoll_test`）与 `paperdoll_export_dir(role_name)`。
+- **参数底模** `paperdoll/spec/param_schema.gd`：67 参数（default/soft_min/soft_max/hard_min/hard_max/step/unit/desc），12 个核心滑杆（`CORE_SLIDERS`），规则集版本 `pd-r1-1.0.0`；`character_spec.gd` 规范 JSON（参数 `snappedf(v, 0.000001)` 量化）、坏档结构化拒收（非 JSON / `params` 非字典 / 缺 `archetype` / `slots` 非字典均返回 `{}`）、`try_set_param_safe` 越默认区间保持原值；`character_factory.gd` 种子转整数采用 `sha256` 确定性哈希，50 种子哈希全不同。
+- **默认区间防怪胎（默认开启，可解除，不锁死）**：`formula/guard.gd` 实现每参默认/硬区间检查与 C1–C12 交叉规则（下颌宽/颧骨宽、下颌宽/下巴宽、头部安全框、躯干/腿长比例等），返回 `ok/hard_errors/soft_errors/strict_ok/warnings/metrics`；`guard_default=false` 放开到硬区间，硬区间不可越过；解除单参后出默认区仍 `strict_ok=true` 并记 `warnings/out_of_default`；`restore_all_defaults` 清解锁并夹回默认区间；随机只在默认区间抽样。端点审计：8 母版 × 67 参默认端点 1072 例全严格通过、硬端点 1072 例全硬通过；极端组合（jaw=1.22/cheek=0.80/chin=1.25）仍被硬校验拦住。
+- **公式（F1–F15）** `paperdoll/formula/`：`body_formula.gd`、`leg_formula.gd`、`face_formula.gd`、`garment_formula.gd`、`palette_formula.gd`；`trouser_radius_at(..., width_scale)` 支持左右腿槽粗细，大腿/小腿/踝换件后裤腿同步变宽变细。
+- **部件库与槽位** `paperdoll/library/`、`paperdoll/parts/`：8 母版（clean_youth/round_aunt/strong_man/elder/rich_shopkeeper/child/tall_scholar/sturdy_farmer）、8 组平涂色板（描边统一 `#110F0D`）、`parts.json` 92 件主件；`part_library.gd` 补齐发片 6×3=18、衣片 5×8=40、自动占位 21，共登记 171 件；`LEG_SLOTS` 10 槽（thigh/knee/shin/ankle/foot × L/R）、`REQUIRED_SLOTS` 77、34 个可编辑槽；`compat_rules.gd` 校验帽子挡高发髻、短披风×背挂、儿童禁胡须、光头×发饰、手持道具身份限制、槽族匹配与方向视图，冲突候选置灰并说明原因，强行选中被拒。
+- **渲染与导出** `paperdoll/render/`：`vector_canvas.gd` + `character_renderer.gd` 纯矢量平涂四向静态渲染，1× 单格 192×288、锚点 (96,270)、局部安全框、透明底；`paperdoll/ui/paperdoll_preview.gd` 大图 + 四向缩略图 + 安全框/骨架点/脚底锚点/包围盒/深底/宣纸底叠加；`paperdoll_panel.gd` 导出四向 384×576 透明 PNG、2×2 宣纸底 `preview.png`（768×1152，用 `blend_rect` 保留宣纸底）、`character_spec.json`、`preview_notes.txt`；保存/载入/坏档拒收，存档在 `build/stage_studio/paperdoll/saved/index.json`。
+- **版本与测试（2026-12-20）**：`plugin.cfg` 升 `2.7.0`，`core/paths.gd` 头注释与 `workshop_root.gd` 技术详情同步，`tests/v22_feature_test.gd` 版本断言同步 2.7.0；`compile_check.gd` 纳入 paperdoll 预览/面板后 **65/0**；新增 7 个测试：`paperdoll_schema_test` **43/0**、`paperdoll_guard_test` **42/0**（新增 8 母版 × 67 参软/硬端点全过与极端组合拦截断言）、`paperdoll_formula_test` **63/0**、`paperdoll_leg_test` **26/0**、`paperdoll_part_rules_test` **46/0**、`paperdoll_determinism_test` **26/0**、`paperdoll_r1_ui_test` 1280×720 与 1920×1080 均 **95/0**（EXIT=0）；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 117/0、`v26_vector3d` 93/0（均 EXIT=0）；`v22_feature_test` 144 PASS / 1 FAIL（既有队列主线程帧间隔 <1500ms 性能断言，本轮 2412ms，阈值未改、失败日志保留）。证据与日志归档 `build/stage_studio/paperdoll_test/r1/`：`screens_1280|1920/` 各 7 张、`export_sample/` 7 文件、`evidence_8_presets_4dir.png`、`evidence_50_seeds_contact.png`、`evidence_12_extremes.png`、`evidence_*_index.txt`、`determinism_50_seeds.json`、`leg_slots_comparison.png`、`r1_validation_summary.json`、`logs/`（18 份正式日志）。
+- **如实边界**：R1 仅做静态四向与参数底模，不含行走/待机动画帧、2D 纸娃娃绑定出帧、影子图、批量抽屉和完整角色包导出；导出 PNG 是静态单张预览，不是 SpriteFrames；不改游戏源码与旧 NPC 素材。
+
 ## v2.6.1（2026-12-20）· 四维审查修复：矢量设定改为可选 + 模块化/数据安全/闭环增强
 
 按“用户体验、后端模块管理、使用流程环节、模块化与通用化”四个维度复查 v2.6.0 后修复；矢量设定不再是强制前置步骤，不做矢量稿也能直接使用 3D 建模与烘焙。

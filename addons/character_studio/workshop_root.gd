@@ -12,6 +12,7 @@ const StudioPanelScript := preload("res://addons/character_studio/studio_panel.g
 const StagePanelScript := preload("res://addons/character_studio/stage/stage_panel.gd")
 const ArtPackPanelScript := preload("res://addons/character_studio/artpack/artpack_panel.gd")
 const ScultaPanelScript := preload("res://addons/character_studio/sculta/sculta_panel.gd")
+const PaperdollPanelScript := preload("res://addons/character_studio/paperdoll/ui/paperdoll_panel.gd")
 const AiPanelScript := preload("res://addons/character_studio/ai/ai_panel.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 const CsToolLocator := preload("res://addons/character_studio/core/tool_locator.gd")
@@ -20,13 +21,14 @@ const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 
 const PLUGIN_TITLE := "CharacterStudio · 国风 2.5D 工坊"
 var PLUGIN_VERSION: String = CsPaths.plugin_version()  # 单一版本源：运行时读 plugin.cfg
-const TAB_NAMES: Array[String] = ["角色工坊", "舞台工坊", "资源包·提示词", "建模·烘焙"]
-const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）"]
+const TAB_NAMES: Array[String] = ["角色工坊", "舞台工坊", "资源包·提示词", "建模·烘焙", "随机人物工坊"]
+const TAB_SUBTITLES: Array[String] = ["看成品和 3D 角色", "云溪主街出图", "素材和提示词", "3D 建模、行走图、矢量（可选）", "随机人物 · 参数底模（R1）"]
 const TAB_DESCRIPTIONS: Array[String] = [
 	"看已经做好的人物成品：转一转 3D 预览，播一下动作；想做新角色或行走图，左边去「建模·烘焙」。",
 	"用现成的云溪主街场景出图：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG。",
 	"管理素材槽、资源包和提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图；可选 AI 生成并回填结果）。",
 	"三个子页：① 3D 建模（选模板出模型和预览图）；② 3D→2D 烘焙（选角色，一键生成行走图，可播放预览）；③ 矢量设定（可选：画三视图 SVG → 导出 3D 输入图 → 导入 GLB 或本地模拟图生 3D）。不画矢量稿也能直接用 ①②。",
+	"随机人物工坊（独立第五入口）：① 左边选 8 母版或点【随机一个人】；② 中间看静态四向预览（可开安全框/骨架点/脚底锚点/包围盒）；③ 右边调 12 个常用参数、解除默认区间、换部件槽；④ 点【导出静态预览】。R1 只出静态四向与参数 JSON，不含动画帧和影子图。",
 ]
 const ROLE_CHOICES: Array = [["ahe", "阿禾"], ["res_gu", "顾婶"]]
 
@@ -34,6 +36,7 @@ var plugin_dir := "res://addons/character_studio"
 var stage_panel = null
 var artpack_panel = null
 var sculta_panel = null
+var paperdoll_panel = null
 var legacy_panel: Control
 var role_preview: SubViewport
 var role_preview_container: SubViewportContainer
@@ -41,6 +44,7 @@ var role_preview_container: SubViewportContainer
 var _tab_buttons: Array[Button] = []
 var _nav_buttons: Array[Button] = []
 var _pages: Array[Control] = []
+var _pd_nav_btn: Button = null
 var _active_tab := 0
 var _status_label: Label
 var _status_icon: Label
@@ -181,7 +185,8 @@ func _build_ui() -> void:
 	side.add_child(UiKit.make_label("工作台", 11, UiKit.C_MUTED))
 
 	var nav_group := ButtonGroup.new()
-	for i in range(TAB_NAMES.size()):
+	# 旧四个工坊仍写进 _tab_buttons / _nav_buttons（旧测试与旧索引 0..3 保持兼容）
+	for i in range(4):
 		var b := Button.new()
 		b.text = "%s\n%s" % [TAB_NAMES[i], TAB_SUBTITLES[i]]
 		b.toggle_mode = true
@@ -195,6 +200,18 @@ func _build_ui() -> void:
 		_tab_buttons.append(b)
 		_nav_buttons.append(b)
 		_apply_nav_style(b, i == 0)
+	# 独立第五入口：随机人物工坊（单独字段，不破坏旧四页签断言）
+	_pd_nav_btn = Button.new()
+	_pd_nav_btn.text = "%s\n%s" % [TAB_NAMES[4], TAB_SUBTITLES[4]]
+	_pd_nav_btn.toggle_mode = true
+	_pd_nav_btn.button_group = nav_group
+	_pd_nav_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_pd_nav_btn.custom_minimum_size = Vector2(0, 58)
+	_pd_nav_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pd_nav_btn.tooltip_text = TAB_DESCRIPTIONS[4]
+	_pd_nav_btn.pressed.connect(_select_tab.bind(4))
+	side.add_child(_pd_nav_btn)
+	_apply_nav_style(_pd_nav_btn, false)
 
 	var side_spacer := Control.new()
 	side_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -238,7 +255,7 @@ func _build_ui() -> void:
 	_full_toggle.toggled.connect(_on_full_toggle_toggled)
 	top_row.add_child(_full_toggle)
 	var guide_btn := UiKit.make_btn("使用指南", 32)
-	guide_btn.tooltip_text = "30 秒看懂四个工坊分别干什么、第一次从哪点"
+	guide_btn.tooltip_text = "30 秒看懂五个工坊分别干什么、第一次从哪点"
 	guide_btn.pressed.connect(open_guide)
 	top_row.add_child(guide_btn)
 	var diag_btn := UiKit.make_btn("工具自检", 32)
@@ -284,6 +301,16 @@ func _build_ui() -> void:
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page_stack.add_child(p)
+	# 第五入口页面单独挂载，不追加到 _pages（旧四页接口保持 4 项）
+	paperdoll_panel = PaperdollPanelScript.new()
+	paperdoll_panel.name = "PaperdollWorkshop"
+	paperdoll_panel.status_message.connect(_on_panel_status)
+	paperdoll_panel.full_mode_changed.connect(_on_panel_full_mode_changed)
+	paperdoll_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paperdoll_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	paperdoll_panel.visible = false
+	page_stack.add_child(paperdoll_panel)
+	paperdoll_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# 底部任务条：状态人话 + 任务忙碌 + 技术详情
 	_status_box = PanelContainer.new()
@@ -382,11 +409,12 @@ func _build_guide_overlay() -> void:
 	head.add_child(close_x)
 	box.add_child(UiKit.make_hint("不用记参数。先看每个工坊是干什么的，再按页面上的 ①②③ 点就行。", 12))
 
-	box.add_child(UiKit.make_section("四个工坊，各管一件事"))
+	box.add_child(UiKit.make_section("五个工坊，各管一件事"))
 	box.add_child(UiKit.make_label("•  角色工坊：看已经做好的人物成品，转一转 3D 预览、播动作。", 13, UiKit.C_TEXT, true))
 	box.add_child(UiKit.make_label("•  舞台工坊：用现成的「云溪主街」场景，选个气氛，导出 1920×1080 截图。", 13, UiKit.C_TEXT, true))
 	box.add_child(UiKit.make_label("•  资源包·提示词：存素材、存提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图，可选 AI 生成）。", 13, UiKit.C_TEXT, true))
 	box.add_child(UiKit.make_label("•  建模·烘焙：三个子页——① 3D 建模；② 3D→2D 烘焙（行走图）；③ 矢量设定（可选：三视图 SVG → 3D 输入图 → GLB / 本地模拟图生 3D）。不做矢量稿也能直接用 ①②。", 13, UiKit.C_TEXT, true))
+	box.add_child(UiKit.make_label("•  随机人物工坊（独立第五入口）：选 8 母版或点【随机一个人】→ 中间看静态四向 → 右边调参数、解除默认区间、换部件槽 → 点【导出静态预览】。R1 只出静态四向和参数 JSON，不含动画帧/影子图。", 13, UiKit.C_TEXT, true))
 
 	box.add_child(UiKit.make_sep())
 	box.add_child(UiKit.make_section("第一次用，从这两条开始"))
@@ -470,6 +498,8 @@ func set_full_inspector(on: bool, apply_to_panel: bool = true) -> void:
 		stage_panel.call("set_full_mode", on)
 	elif _active_tab == 3 and sculta_panel != null and sculta_panel.has_method("set_full_mode"):
 		sculta_panel.call("set_full_mode", on)
+	elif _active_tab == 4 and paperdoll_panel != null and paperdoll_panel.has_method("set_full_mode"):
+		paperdoll_panel.call("set_full_mode", on)
 
 
 func is_full_inspector() -> bool:
@@ -494,7 +524,7 @@ func is_guide_open() -> bool:
 
 
 func get_guide_text() -> String:
-	return "四个工坊：角色工坊看成品；舞台工坊选气氛导出 PNG；资源包·提示词存素材和提示词卡；建模·烘焙有三个子页：① 3D 建模 ② 3D→2D 烘焙（行走图） ③ 矢量设定（可选）：三视图 SVG → 3D 输入图 → GLB 模型；不做也能直接用 ①②。找不到高级参数点右上角【完整检查器】。"
+	return "五个工坊：角色工坊看成品；舞台工坊选气氛导出 PNG；资源包·提示词存素材和提示词卡；建模·烘焙有三个子页：① 3D 建模 ② 3D→2D 烘焙（行走图） ③ 矢量设定（可选）：三视图 SVG → 3D 输入图 → GLB 模型；不做也能直接用 ①②。随机人物工坊：选母版或【随机一个人】→ 调参数/换部件 → 导出静态四向预览（R1 不含动画帧/影子）。找不到高级参数点右上角【完整检查器】。"
 
 
 func _ensure_tech_dialog() -> void:
@@ -512,13 +542,14 @@ func _on_tech_details_pressed() -> void:
 	_ensure_tech_dialog()
 	var cur_tab := TAB_NAMES[clampi(_active_tab, 0, TAB_NAMES.size() - 1)]
 	var lines: Array[String] = [
-		"CharacterStudio v%s（v2.6.1：三维审查修复——矢量设定明确为可选且排在 3D 建模 / 烘焙之后；坏 SVG 不再覆盖旧稿与导出图；GLB 真正解析校验；AI 图生 3D 固定本地模拟器并防重复点击；AI 窗口 3D 结果自动登记回矢量资产；资产可改名/二次确认删除；任务类型标签单一来源）" % PLUGIN_VERSION,
+		"CharacterStudio v%s（v2.7.0：独立第五入口「随机人物工坊」R1——67 参数化 2D 矢量平涂底模、8 母版、171 登记部件含腿部 10 个独立槽、F1–F15 公式、默认区间默认开启可单参解除但硬区间不可越过、四向静态预览与 PNG/JSON 导出；不含动画帧与影子图）" % PLUGIN_VERSION,
 		"当前工坊：%s" % cur_tab,
 		"完整检查器：%s" % ("展开" if _full_inspector else "收起"),
 		"窗口：%dx%d" % [int(size.x), int(size.y)],
 		"舞台导出：res://build/stage_studio/exports/stage/",
 		"建模导出：res://build/stage_studio/exports/sculta/",
 		"烘焙导出：res://build/stage_studio/sprite_bake/",
+		"随机人物静态预览导出：res://build/stage_studio/exports/paperdoll/",
 		"",
 		"—— 工具诊断 ——",
 		get_tool_diag_text(),
@@ -528,23 +559,46 @@ func _on_tech_details_pressed() -> void:
 	_set_status("已打开技术详情：版本、当前工坊、输出路径和工具诊断都在弹窗里", false)
 
 
+func _page_for_tab(i: int) -> Control:
+	if i >= 0 and i < _pages.size():
+		return _pages[i]
+	if i == 4:
+		return paperdoll_panel as Control
+	return null
+
+
+func _nav_for_tab(i: int) -> Button:
+	if i >= 0 and i < _tab_buttons.size():
+		return _tab_buttons[i]
+	if i == 4:
+		return _pd_nav_btn
+	return null
+
+
 func _select_tab(index: int) -> void:
-	_active_tab = clampi(index, 0, _pages.size() - 1)
-	for i in range(_pages.size()):
-		_pages[i].visible = i == _active_tab
-		_tab_buttons[i].set_pressed_no_signal(i == _active_tab)
-		_apply_nav_style(_tab_buttons[i], i == _active_tab)
+	_active_tab = clampi(index, 0, TAB_NAMES.size() - 1)
+	for i in range(TAB_NAMES.size()):
+		var pg := _page_for_tab(i)
+		var nb := _nav_for_tab(i)
+		if pg != null:
+			pg.visible = i == _active_tab
+		if nb != null:
+			nb.set_pressed_no_signal(i == _active_tab)
+			_apply_nav_style(nb, i == _active_tab)
 	if _page_title != null:
 		_page_title.text = TAB_NAMES[_active_tab]
 		_page_desc.text = TAB_DESCRIPTIONS[_active_tab]
 	if _full_toggle != null:
-		var can_full := _active_tab == 1 or _active_tab == 3
+		var can_full := _active_tab == 1 or _active_tab == 3 or _active_tab == 4
 		_full_toggle.disabled = not can_full
 		_full_toggle.tooltip_text = "展开当前工坊的完整检查器（灯光/镜头/脚本/高级参数/历史）；旧参数全部保留" if can_full else "当前工坊还没有完整检查器（角色工坊保留原三栏；资源包·提示词将在 T4 改造）"
 		if _active_tab == 1 and stage_panel != null and stage_panel.has_method("is_full_mode"):
 			_reflect_full_toggle(bool(stage_panel.call("is_full_mode")))
 		elif _active_tab == 3 and sculta_panel != null and sculta_panel.has_method("is_full_mode"):
 			_reflect_full_toggle(bool(sculta_panel.call("is_full_mode")))
+		elif _active_tab == 4 and paperdoll_panel != null and paperdoll_panel.has_method("is_full_mode"):
+			_full_toggle.tooltip_text = "展开随机人物工坊的完整检查器：全部参数分组、锁定/解除状态与档案 JSON"
+			_reflect_full_toggle(bool(paperdoll_panel.call("is_full_mode")))
 	if role_preview != null:
 		role_preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _active_tab == 0 else SubViewport.UPDATE_DISABLED
 	if _active_tab == 0:
@@ -558,8 +612,10 @@ func _select_tab(index: int) -> void:
 		_set_status("舞台工坊：① 选一个气氛 → ② 看中间大图 → ③ 导出 1920×1080 PNG", false)
 	elif _active_tab == 2:
 		_set_status("资源包·提示词：管理素材槽位、.guofengpack 资源包与提示词卡（使用 / 编辑 / 拼装 / 结果回填四视图，可选 AI 生成）", false)
-	else:
+	elif _active_tab == 3:
 		_set_status("建模·烘焙：① 3D 建模；② 3D→2D 烘焙（行走图）；③ 矢量设定（可选，三视图出 3D 输入图/模型）。不做矢量稿也能直接用 ①②", false)
+	else:
+		_set_status("随机人物工坊：左边选母版或点【随机一个人】→ 中间看静态四向 → 右边调参数/换部件 → 点【导出静态预览】；全部参数与 JSON 在右上角【完整检查器】", false)
 
 # ── 角色工坊页 ───────────────────────────────────────────────
 
@@ -937,6 +993,10 @@ func get_artpack_panel():
 
 func get_sculta_panel():
 	return sculta_panel
+
+
+func get_paperdoll_panel():
+	return paperdoll_panel
 
 
 func get_role_preview() -> SubViewport:

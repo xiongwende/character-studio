@@ -53,6 +53,23 @@ const SCRIPTS: Array[String] = [
 	"res://addons/character_studio/ai/ai_bridge.gd",
 	"res://addons/character_studio/ai/ai_backfill.gd",
 	"res://addons/character_studio/ai/ai_panel.gd",
+	# 随机人物工坊 R1（paperdoll）
+	"res://addons/character_studio/paperdoll/library/library_data.gd",
+	"res://addons/character_studio/paperdoll/spec/param_schema.gd",
+	"res://addons/character_studio/paperdoll/parts/part_library.gd",
+	"res://addons/character_studio/paperdoll/parts/compat_rules.gd",
+	"res://addons/character_studio/paperdoll/spec/character_spec.gd",
+	"res://addons/character_studio/paperdoll/formula/body_formula.gd",
+	"res://addons/character_studio/paperdoll/formula/leg_formula.gd",
+	"res://addons/character_studio/paperdoll/formula/face_formula.gd",
+	"res://addons/character_studio/paperdoll/formula/garment_formula.gd",
+	"res://addons/character_studio/paperdoll/formula/palette_formula.gd",
+	"res://addons/character_studio/paperdoll/formula/guard.gd",
+	"res://addons/character_studio/paperdoll/spec/character_factory.gd",
+	"res://addons/character_studio/paperdoll/render/vector_canvas.gd",
+	"res://addons/character_studio/paperdoll/render/character_renderer.gd",
+	"res://addons/character_studio/paperdoll/ui/paperdoll_preview.gd",
+	"res://addons/character_studio/paperdoll/ui/paperdoll_panel.gd",
 ]
 
 func _init() -> void:

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "note": "首期 8 组平涂主色板。skin / hair / cloth_main / cloth_secondary / accent 为五主色，trousers / shoes / inner / outline 为固定辅助色。",
+  "palettes": [
+    {
+      "id": "qinghe", "name": "青禾", "mood": "清雅",
+      "colors": {
+        "skin": "#E6D0B0", "skin_shadow": "#D2B58F", "hair": "#2D2824", "hair_shadow": "#1F1B18",
+        "cloth_main": "#5F7C69", "cloth_secondary": "#D8D0B8", "accent": "#D29A5C",
+        "trousers": "#464B44", "shoes": "#352F2A", "inner": "#EDE6D4", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "zheshi", "name": "赭石", "mood": "温暖",
+      "colors": {
+        "skin": "#E3C4A0", "skin_shadow": "#CBA784", "hair": "#2B2420", "hair_shadow": "#1D1815",
+        "cloth_main": "#A1603E", "cloth_secondary": "#DCCDB3", "accent": "#D6B05A",
+        "trousers": "#4A4038", "shoes": "#332B25", "inner": "#EFE4CE", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "daian", "name": "黛蓝", "mood": "沉稳",
+      "colors": {
+        "skin": "#E5CDB2", "skin_shadow": "#CDB08E", "hair": "#25272E", "hair_shadow": "#191B20",
+        "cloth_main": "#54728A", "cloth_secondary": "#CED9D8", "accent": "#D0A05A",
+        "trousers": "#37414A", "shoes": "#2B3038", "inner": "#E9E7DD", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "songlv", "name": "松绿", "mood": "质朴",
+      "colors": {
+        "skin": "#E7D2B6", "skin_shadow": "#D0B594", "hair": "#302A24", "hair_shadow": "#211C18",
+        "cloth_main": "#5C7F65", "cloth_secondary": "#DED5BF", "accent": "#CF7F52",
+        "trousers": "#49463E", "shoes": "#36322C", "inner": "#EDE6D5", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "mibai", "name": "米白", "mood": "素净",
+      "colors": {
+        "skin": "#EAD5B8", "skin_shadow": "#D2B898", "hair": "#68625A", "hair_shadow": "#4E4943",
+        "cloth_main": "#A89474", "cloth_secondary": "#E3D9C2", "accent": "#9B4B3D",
+        "trousers": "#544B40", "shoes": "#3A332C", "inner": "#F1EAD9", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "zhusha", "name": "朱砂", "mood": "明快",
+      "colors": {
+        "skin": "#E9D2B2", "skin_shadow": "#D1B38F", "hair": "#2A2320", "hair_shadow": "#1C1715",
+        "cloth_main": "#9E4E42", "cloth_secondary": "#E3D3B9", "accent": "#D9A75B",
+        "trousers": "#403A36", "shoes": "#2E2825", "inner": "#EFE3CD", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "dianqing", "name": "靛青", "mood": "书卷",
+      "colors": {
+        "skin": "#E3CCB2", "skin_shadow": "#C9AD8E", "hair": "#22262B", "hair_shadow": "#171A1E",
+        "cloth_main": "#4F7290", "cloth_secondary": "#C8D4D6", "accent": "#D6A45F",
+        "trousers": "#2D3942", "shoes": "#232B32", "inner": "#E8E8E0", "outline": "#110F0D"
+      }
+    },
+    {
+      "id": "tuhuang", "name": "土黄", "mood": "厚实",
+      "colors": {
+        "skin": "#E6CEAC", "skin_shadow": "#CDB08A", "hair": "#2C2620", "hair_shadow": "#1E1A16",
+        "cloth_main": "#9A7D4C", "cloth_secondary": "#E3D8C0", "accent": "#D48A5C",
+        "trousers": "#4C4338", "shoes": "#342E28", "inner": "#EDE4CF", "outline": "#110F0D"
+      }
+    }
+  ]
+}

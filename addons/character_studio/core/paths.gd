@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 class_name CsPaths
-## CharacterStudio v2.6.1 · 单一路径源（core/paths.gd）
+## CharacterStudio v2.7.0 · 单一路径源（core/paths.gd）
 ## 规范：运行中间文件在 build/stage_studio/{import,rig,sprite_bake,sculta,history,jobs,tmp,vector3d}；
 ##       用户导出统一在 build/stage_studio/exports/{stage,sculta,artpack,prompts,vector3d}；
 ##       发布包统一在 dist/releases/；旧测试保留自声明常量以兼容旧断言。
@@ -15,6 +15,9 @@ const EXPORTS_SCULTA_DIR := "res://build/stage_studio/exports/sculta"
 const EXPORTS_ART_PACK_DIR := "res://build/stage_studio/exports/artpack"
 const EXPORTS_PROMPT_DIR := "res://build/stage_studio/exports/prompts"
 const EXPORTS_VECTOR3D_DIR := "res://build/stage_studio/exports/vector3d"
+const PAPERDOLL_ROOT := "res://build/stage_studio/paperdoll"
+const PAPERDOLL_EXPORTS_DIR := "res://build/stage_studio/exports/paperdoll"
+const PAPERDOLL_TEST_DIR := "res://build/stage_studio/paperdoll_test"
 const VECTOR3D_ROOT := "res://build/stage_studio/vector3d"
 const SPRITE_BAKE_DIR := "res://build/stage_studio/sprite_bake"
 const GODOT_BAKE_ASSET_ROOT := "res://assets/art/character_studio_bake"
@@ -56,6 +59,10 @@ static func abs_path(res_path: String) -> String:
 
 static func role_bake_dir(role_id: String) -> String:
 	return SPRITE_BAKE_DIR.path_join(role_id)
+
+
+static func paperdoll_export_dir(role_name: String) -> String:
+	return PAPERDOLL_EXPORTS_DIR.path_join(role_name)
 
 
 static func role_godot_asset_dir(role_id: String) -> String:
