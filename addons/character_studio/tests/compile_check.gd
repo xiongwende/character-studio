@@ -74,6 +74,21 @@ const SCRIPTS: Array[String] = [
 	"res://addons/character_studio/paperdoll/formula/face_shapes.gd",
 	"res://addons/character_studio/paperdoll/motion/pose_library.gd",
 	"res://addons/character_studio/paperdoll/motion/animation_exporter.gd",
+	# v2.9 统一底座（影子、风格、表情）
+	"res://addons/character_studio/paperdoll/shadow/shadow_spec.gd",
+	"res://addons/character_studio/paperdoll/shadow/shadow_renderer.gd",
+	"res://addons/character_studio/paperdoll/style/style_preset.gd",
+	"res://addons/character_studio/paperdoll/expression/expression_library.gd",
+	# v2.9 3D 外部角色库与三渲二
+	"res://addons/character_studio/bake3d/role_library.gd",
+	"res://addons/character_studio/bake3d/toon_preset.gd",
+	"res://addons/character_studio/bake3d/assembly_spec.gd",
+	# v3.0 运行时组件
+	"res://addons/character_studio/character_runtime/character_sprite.gd",
+	"res://addons/character_studio/character_runtime/character_shadow.gd",
+	# v3.1 2D 立绘分层
+	"res://addons/character_studio/portrait2d/portrait_spec.gd",
+	"res://addons/character_studio/portrait2d/portrait_composer.gd",
 ]
 
 func _init() -> void:

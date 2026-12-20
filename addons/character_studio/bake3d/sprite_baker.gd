@@ -19,6 +19,8 @@ const Bridge := preload("res://addons/character_studio/role3d/role_mesh_bridge.g
 const RigBridge := preload("res://addons/character_studio/rig3d/role_rig_bridge.gd")
 const Ctex := preload("res://addons/character_studio/core/ctex_writer.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
+const RoleLibrary := preload("res://addons/character_studio/bake3d/role_library.gd")
+const ToonPreset := preload("res://addons/character_studio/bake3d/toon_preset.gd")
 const DEFAULT_OUT_DIR := "res://build/stage_studio/sprite_bake"
 ## Godot 直接 load 的即用产物目录（不能放 build/：build/.gdignore 会阻止 PNG 导入，SpriteFrames 会加载失败）
 const DEFAULT_GODOT_ASSET_ROOT := "res://assets/art/character_studio_bake"
@@ -47,6 +49,9 @@ const DEFAULTS: Dictionary = {
 	"auto_fit": true,
 	"frames": {},
 	"fps": {},
+	"toon_preset": "pbr",
+	"toon_tint": "",
+	"strict_license": false,
 }
 
 const DIRECTIONS_4: Array[Dictionary] = [
@@ -71,6 +76,12 @@ const ACTIONS: Array[Dictionary] = [
 	{"id": "idle", "label": "待机", "frames": 4, "fps": 6, "loop": true, "motion": "subtle_breath", "rig_motion": "idle_breathe"},
 	{"id": "walk", "label": "行走", "frames": 6, "fps": 8, "loop": true, "motion": "procedural_bob_sway", "rig_motion": "walk_cycle"},
 	{"id": "run", "label": "小跑", "frames": 6, "fps": 12, "loop": true, "motion": "procedural_bob_sway_strong", "rig_motion": "run_cycle"},
+	# v3.0：与 2D 纸娃娃同名的扩展动作；外部 GLB 有同名/包含关键词的 clip 即用，没有时回退程序化起伏并在 manifest 标注 resolved_motion。
+	{"id": "injured_walk", "label": "跛行", "frames": 6, "fps": 8, "loop": true, "motion": "procedural_bob_sway", "rig_motion": ""},
+	{"id": "injured_hold", "label": "捂伤", "frames": 4, "fps": 6, "loop": true, "motion": "subtle_breath", "rig_motion": ""},
+	{"id": "carry", "label": "负重", "frames": 6, "fps": 8, "loop": true, "motion": "procedural_bob_sway", "rig_motion": ""},
+	{"id": "cane", "label": "拄拐", "frames": 6, "fps": 8, "loop": true, "motion": "procedural_bob_sway", "rig_motion": ""},
+	{"id": "raise", "label": "抬手", "frames": 4, "fps": 6, "loop": true, "motion": "subtle_breath", "rig_motion": ""},
 ]
 
 const ROLE_NAMES := {"ahe": "阿禾", "res_gu": "顾婶"}
@@ -92,6 +103,12 @@ var _anim_clips: Dictionary = {}    # action_id -> 实际 clip 名（"" 表示�
 var _clip_meta: Dictionary = {}     # action_id -> {clip, length, loop_mode}
 var _visible_mesh_names: Array[String] = []
 var _hidden_mesh_names: Array[String] = []
+var _toon_preset := "pbr"
+var _toon_tint := Color(1, 1, 1)
+var _role_library_extra_dir := ""
+var _external_role: Dictionary = {}
+var _toon_stats: Dictionary = {}
+var _strict_license := false
 
 
 func _ready() -> void:
@@ -190,6 +207,42 @@ func _load_role_model(role_id: String, use_rigged: bool = true) -> Dictionary:
 	_pose_root.position = Vector3.ZERO
 	_pose_root.rotation = Vector3.ZERO
 	var info := {"role": role_id, "source": "missing", "path": "", "triCount": 0, "height": 1.74, "rig_glb": ""}
+	# 注意：这里不要重新声明同名局部变量，否则会遮蔽成员 _external_role / _toon_stats，
+# 导致 _mount_glb 写入的三渲二统计与外部队列元数据对 bake() 的 manifest 不可见。
+	_external_role = {}
+	_toon_stats = {}
+	# 0) 外部角色库：<角色库根>/<id>/character.json + GLB（不覆盖内置 ahe/res_gu，命中才走）
+	if role_id != "":
+		var ext: Dictionary = RoleLibrary.find_role(role_id, _role_library_extra_dir, _strict_license)
+		if not ext.is_empty():
+			_external_role = ext
+			var src_abs := String(ext.get("source_abs", ""))
+			var r0: Dictionary = _mount_glb(src_abs, role_id)
+			if bool(r0.get("ok", false)):
+				var ii0: Dictionary = r0["extra_info"]
+				ii0["source"] = "external_glb"
+				ii0["external_role"] = ext
+				ii0["license"] = ext.get("license", {})
+				if float(ext.get("scale", 1.0)) != 1.0 and _model_holder.get_child_count() > 0:
+					var last := _model_holder.get_child(_model_holder.get_child_count() - 1)
+					if last is Node3D:
+						(last as Node3D).scale *= float(ext.get("scale", 1.0))
+				# 外部角色动作映射：把 character.json 的 actions.clip 映射到已找到的 AnimationPlayer 片段
+				if ext.get("actions", {}) is Dictionary and _anim_player != null:
+					for aid_ext in (ext["actions"] as Dictionary).keys():
+						var ainfo: Variant = (ext["actions"] as Dictionary)[aid_ext]
+						var clip_want := String(ainfo.get("clip", "")) if ainfo is Dictionary else String(ainfo)
+						if clip_want != "" and _anim_player.has_animation(clip_want):
+							_anim_clips[String(aid_ext)] = clip_want
+							var an := _anim_player.get_animation(clip_want)
+							_clip_meta[String(aid_ext)] = {"clip": clip_want, "length": an.length if an != null else 0.0, "loop_mode": an.loop_mode if an != null else 0}
+					if _model_kind == "static_glb":
+						for a_ext2 in ACTIONS:
+							if str(_anim_clips.get(str(a_ext2["id"]), "")) != "":
+								_model_kind = "rigged_skeletal_clips"
+								break
+				return ii0
+			_external_role = {}
 	# 1) 外部 GLB 槽优先（用户可手动放带动画或不带骨骼的 GLB 覆盖）
 	var glb_slots: Array[String] = Bridge.find_glb_slots(role_id)
 	if not glb_slots.is_empty():
@@ -301,6 +354,10 @@ func _mount_glb(res_path: String, role_id: String, rig_rotation_deg: float = 0.0
 	var remat := {"ok": false, "error": "not_rigged"}
 	if _model_kind == "rigged_skeletal_clips":
 		remat = RigBridge.rematerialize_from_json(role_id, inst)
+	# v2.9 三渲二：在重材质之后覆盖表面材质；pbr 预设不改任何材质
+	_toon_stats = {}
+	if _toon_preset != "" and _toon_preset != "pbr":
+		_toon_stats = ToonPreset.apply(inst, _toon_preset, _toon_tint)
 	var info := {
 		"role": role_id, "source": _model_kind, "path": res_path,
 		"triCount": int(fit.get("tris", 0)), "height": float(fit.get("height", 1.74)),
@@ -309,6 +366,7 @@ func _mount_glb(res_path: String, role_id: String, rig_rotation_deg: float = 0.0
 		"hidden_meshes": _hidden_mesh_names.duplicate(),
 		"skinned": _has_visible_skin(meshes),
 		"rematerialized": remat,
+		"toon": _toon_stats.duplicate(),
 	}
 	return {"ok": true, "extra_info": info}
 
@@ -435,6 +493,17 @@ func resolve_config(opts: Dictionary) -> Dictionary:
 	var dir_list: Array[Dictionary] = DIRECTIONS_8.duplicate(true) if dirs == 8 else DIRECTIONS_4.duplicate(true)
 	cfg["direction_list"] = dir_list
 	cfg["out_dir"] = str(opts.get("out_dir", DEFAULT_OUT_DIR))
+	# v2.9 三渲二 / 外部角色库配置
+	var tp := str(cfg.get("toon_preset", "pbr")).to_lower()
+	if not ToonPreset.is_valid(tp):
+		tp = "pbr"
+	cfg["toon_preset"] = tp
+	var tt := str(cfg.get("toon_tint", ""))
+	if tt != "" and Color.html_is_valid(tt):
+		cfg["toon_tint_color"] = Color.html(tt)
+	else:
+		cfg["toon_tint_color"] = Color(1, 1, 1)
+	cfg["strict_license"] = bool(cfg.get("strict_license", false))
 	return cfg
 
 
@@ -596,6 +665,11 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		_busy = false
 		return {"ok": false, "error": "序列帧图集将超过 8192px 上限（%d×%d / 单行 %d），请减小单格尺寸或帧数" % [atlas_w, atlas_h, cell.x * max_frames]}
 
+	_toon_preset = String(cfg.get("toon_preset", "pbr"))
+	_toon_tint = cfg.get("toon_tint_color", Color(1, 1, 1))
+	_role_library_extra_dir = String(opts.get("role_library_dir", ""))
+	_strict_license = bool(cfg.get("strict_license", false))
+	_external_role = {}
 	var info := _load_role_model(role_id, bool(opts.get("use_rigged", true)))
 	if str(info["source"]) == "missing":
 		_busy = false
@@ -746,7 +820,7 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		"schema": 2,
 		"generator": "CharacterStudio %s · 3D→2D 序列帧烘焙器（Godot SubViewport 实拍）" % SPRINT_VERSION,
 		"role": role_id,
-		"role_name": str(ROLE_NAMES.get(role_id, role_id)),
+		"role_name": String(_external_role.get("name", ROLE_NAMES.get(role_id, role_id))),
 		"source": str(info["source"]),
 		"source_path": str(info["path"]),
 		"source_tris": int(info["triCount"]),
@@ -780,6 +854,14 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		},
 		"sprite_frames": sf_res if bool(sf_build.get("ok", false)) else "",
 		"sprite_frames_copy": sf_res_copy if bool(sf_build.get("ok", false)) else "",
+		"toon_preset": _toon_preset,
+		"toon": _toon_stats.duplicate(),
+		"external_role": {
+			"id": String(_external_role.get("id", "")), "source_file": String(_external_role.get("source_file", "")),
+			"rig_type": String(_external_role.get("rig_type", "")), "actions": _external_role.get("actions", {}),
+			"license": _external_role.get("license", {}), "warnings": _external_role.get("warnings", []),
+		} if not _external_role.is_empty() else {},
+		"license": _external_role.get("license", {}) if not _external_role.is_empty() else {},
 		"godot_asset_dir": godot_dir,
 		"preview_scene": preview_res if bool(sf_build.get("ok", false)) else "",
 		"frames_meta": fmeta_res if bool(sf_build.get("ok", false)) else "",
@@ -792,6 +874,11 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 	if mf != null:
 		mf.store_string(JSON.stringify(manifest, "  ") + "\n")
 		mf.close()
+	if not _external_role.is_empty():
+		var cf := FileAccess.open(out_abs.path_join("credits.txt"), FileAccess.WRITE)
+		if cf != null:
+			cf.store_string(RoleLibrary.build_license_credits(_external_role))
+			cf.close()
 
 	var elapsed := Time.get_ticks_msec() - t0
 	var result := {
@@ -811,6 +898,10 @@ func bake(role_id: String, out_dir_res: String = DEFAULT_OUT_DIR, opts: Dictiona
 		"source": info,
 		"motion_mode": _model_kind,
 		"clip_map": _anim_clips.duplicate(),
+		"toon_preset": _toon_preset,
+		"toon": _toon_stats.duplicate(),
+		"external_role": _external_role.duplicate(true),
+		"license": _external_role.get("license", {}) if not _external_role.is_empty() else {},
 		"alpha_probe": rendered.get("alpha_probe", {}),
 		"bake_config": manifest["bake_config"],
 		"elapsed_ms": elapsed,

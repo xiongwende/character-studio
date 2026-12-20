@@ -19,6 +19,8 @@ const BakerScript := preload("res://addons/character_studio/bake3d/sprite_baker.
 const VectorPanelScript := preload("res://addons/character_studio/vector3d/vector_panel.gd")
 const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 const ROLE_CHOICES: Array = [["ahe", "阿禾"], ["res_gu", "顾婶"]]
+const RoleLibrary := preload("res://addons/character_studio/bake3d/role_library.gd")
+const ToonPreset := preload("res://addons/character_studio/bake3d/toon_preset.gd")
 
 var _subtab := 0
 var _subtab_buttons: Array[Button] = []
@@ -56,6 +58,8 @@ var _bake_more_btn: Button
 var _bake_more_box: VBoxContainer
 var _bake_dirs_opt: OptionButton
 var _bake_style_opt: OptionButton
+var _bake_toon_opt: OptionButton
+var _bake_role_ids: Array[String] = ["ahe", "res_gu"]
 var _bake_use_rig_chk: CheckBox
 var _bake_autofit_chk: CheckBox
 var _bake_frames: Dictionary = {}
@@ -495,6 +499,7 @@ func _build_bake_page() -> Control:
 	var role_row := HBoxContainer.new()
 	role_row.add_theme_constant_override("separation", 6)
 	left.add_child(role_row)
+	_bake_role_ids = ["ahe", "res_gu"]
 	for rc in ROLE_CHOICES:
 		var rid := str(rc[0])
 		var rb := Button.new()
@@ -506,6 +511,24 @@ func _build_bake_page() -> Control:
 		rb.pressed.connect(_on_role_card_pressed.bind(rid))
 		role_row.add_child(rb)
 		_role_cards[rid] = rb
+	# v2.9 外部角色库（res://characters/<id>/character.json + GLB）：自动追加到角色卡，不覆盖内置角色
+	var ext_scan: Dictionary = RoleLibrary.scan([])
+	var ext_roles: Dictionary = ext_scan.get("roles", {}) if ext_scan.get("roles", {}) is Dictionary else {}
+	for ex_id_v in ext_roles.keys():
+		var ex_id := String(ex_id_v)
+		if ex_id in _bake_role_ids:
+			continue
+		_bake_role_ids.append(ex_id)
+		var ex_role: Dictionary = ext_roles[ex_id_v] as Dictionary
+		var eb := Button.new()
+		eb.toggle_mode = true
+		eb.custom_minimum_size = Vector2(0, 54)
+		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		eb.text = "%s\n外部角色" % String(ex_role.get("name", ex_id))
+		eb.tooltip_text = "外部角色库：%s（%s，许可 %s）" % [ex_id, String(ex_role.get("rig_type", "")), String((ex_role.get("license", {}) as Dictionary).get("license", "local_only"))]
+		eb.pressed.connect(_on_role_card_pressed.bind(ex_id))
+		role_row.add_child(eb)
+		_role_cards[ex_id] = eb
 	_bake_role_status_label = UiKit.make_hint("进入本页会先读取已有行走图成品。", 11, UiKit.C_BLUE)
 	left.add_child(_bake_role_status_label)
 
@@ -557,6 +580,19 @@ func _build_bake_page() -> Control:
 	_bake_style_opt.tooltip_text = "像素风=按 1/6 分辨率渲染后最近邻放大并关抗锯齿（思路借鉴 Godot Pixel Renderer MIT，未复制代码）"
 	style_row.add_child(_bake_style_opt)
 	q_box.add_child(style_row)
+	# v2.9 三渲二预设（默认 pbr = 不改旧烘焙材质；外部角色/新烘焙可选国风平涂等）
+	var toon_row := HBoxContainer.new()
+	toon_row.add_theme_constant_override("separation", 6)
+	toon_row.add_child(UiKit.make_label("三渲二", 12, UiKit.C_MUTED))
+	_bake_toon_opt = OptionButton.new()
+	_bake_toon_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for tp_id in ToonPreset.preset_ids():
+		var tpp: Dictionary = ToonPreset.get_preset(String(tp_id))
+		_bake_toon_opt.add_item(String(tpp.get("label", tp_id)))
+		_bake_toon_opt.set_item_metadata(_bake_toon_opt.item_count - 1, String(tp_id))
+	_bake_toon_opt.tooltip_text = "三渲二：分阶卡通光照 + 反壳描边。默认保留原材质（旧烘焙输出不变）；对 3D 模型未换贴图有效，换色/换装后不必重烘"
+	q_box.add_child(toon_row)
+	toon_row.add_child(_bake_toon_opt)
 	var dir_row := HBoxContainer.new()
 	dir_row.add_theme_constant_override("separation", 6)
 	dir_row.add_child(UiKit.make_label("朝向", 12, UiKit.C_MUTED))
@@ -678,9 +714,18 @@ func _build_bake_page() -> Control:
 	row_r.add_child(UiKit.make_label("角色（旧下拉）", 12, UiKit.C_MUTED))
 	_bake_role_opt = OptionButton.new()
 	_bake_role_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for i in range(ROLE_CHOICES.size()):
-		_bake_role_opt.add_item(str(ROLE_CHOICES[i][1]), i)
-	_bake_role_opt.item_selected.connect(func(i: int): select_bake_role(str(ROLE_CHOICES[clampi(i, 0, ROLE_CHOICES.size() - 1)][0])))
+	for i in range(_bake_role_ids.size()):
+		var rid_opt := _bake_role_ids[i]
+		var rname := rid_opt
+		for rc2 in ROLE_CHOICES:
+			if str(rc2[0]) == rid_opt:
+				rname = str(rc2[1])
+		if rid_opt not in ["ahe", "res_gu"]:
+			var er := RoleLibrary.find_role(rid_opt, "")
+			if not er.is_empty():
+				rname = String(er.get("name", rid_opt))
+		_bake_role_opt.add_item(rname, i)
+	_bake_role_opt.item_selected.connect(func(i: int): select_bake_role(_bake_role_ids[clampi(i, 0, _bake_role_ids.size() - 1)]))
 	row_r.add_child(_bake_role_opt)
 	insp.add_child(row_r)
 	_bake_source_label = UiKit.make_hint("真骨骼源：未检测", 11)
@@ -753,7 +798,8 @@ func _build_bake_page() -> Control:
 		var aid := str(a["id"])
 		var cb := CheckBox.new()
 		cb.text = "%s" % str(a["label"])
-		cb.button_pressed = true
+		# v3.0 扩展动作（跛行/捂伤/负重/拄拐/抬手）默认不勾，保持旧版默认图集/耗时/产物不变；需要时手动勾选
+		cb.button_pressed = aid in ["idle", "walk", "run"]
 		cb.toggled.connect(func(_on: bool): _update_bake_cell_hint())
 		row_a.add_child(cb)
 		_action_checks[aid] = cb
@@ -1455,14 +1501,15 @@ func _selected_actions() -> Array:
 func _selected_role() -> String:
 	if _bake_role_opt == null or _bake_role_opt.selected < 0:
 		return "ahe"
-	return str(ROLE_CHOICES[_bake_role_opt.selected][0])
+	var ridx := clampi(_bake_role_opt.selected, 0, _bake_role_ids.size() - 1)
+	return _bake_role_ids[ridx]
 
 
 func select_bake_role(role_id: String) -> void:
 	if _bake_role_opt == null:
 		return
-	for i in range(ROLE_CHOICES.size()):
-		if str(ROLE_CHOICES[i][0]) == role_id:
+	for i in range(_bake_role_ids.size()):
+		if _bake_role_ids[i] == role_id:
 			_bake_role_opt.select(i)
 			break
 	_refresh_bake_source_label()
@@ -1505,6 +1552,7 @@ func _collect_bake_options() -> Dictionary:
 		"light_pitch_deg": float(_bake_light_pitch_spin.value) if _bake_light_pitch_spin != null else -38.0,
 		"auto_fit": _bake_autofit_chk.button_pressed if _bake_autofit_chk != null else true,
 		"use_rigged": _bake_use_rig_chk.button_pressed if _bake_use_rig_chk != null else true,
+		"toon_preset": String(_bake_toon_opt.get_item_metadata(_bake_toon_opt.selected)) if (_bake_toon_opt != null and _bake_toon_opt.selected >= 0) else "pbr",
 	}
 
 

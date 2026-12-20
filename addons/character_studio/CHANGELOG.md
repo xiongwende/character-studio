@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v2.9.0（2026-12-21）· v2.9 统一底座 + v3.0 3D 生产线起步 + v3.1 立绘分层试点
+
+按《CharacterStudio v3.0 全面升级计划书》D1–D8 默认项推进：v2.9 底座全做；v3.0 做外部 3D 角色库、三渲二、扩展动作与组装协议；v3.1 做 2D 立绘分层试点。旧 R1/R2 存档、默认导出 34 文件与旧图集尺寸/耗时不回退，不改游戏源码与旧 NPC 素材。
+
+- **立即可见 bug 修复**：短发/盘发侧视后脑与后颈由底层发片覆盖（`_draw_hair_side_back`，限制在 x≤-0.62R 的脸后安全带，不侵入脸颊/眼周）；腰带正面腰结+长垂带、背面镜像到另一侧+短垂带+后腰压线/中缝（不再正背同一条腰带）；`Image.save_png` 在资源扫描瞬间偶发失败时改走 `save_png_to_buffer()+FileAccess` 兜底。
+- **CharacterSpec v2**：`schema_version=2/spec_version=2`，新增 `character_id/meta/render/export/shadow/portrait/license` 扩展段与类型校验；`state_hash` 仍只算旧核心字段（旧指纹不变），新增 `spec_hash` 覆盖扩展段且排除时间戳/本机路径；schema=1 旧档读入保留标记并自动补默认扩展段。
+- **影子模块**：新增 `paperdoll/shadow/shadow_spec.gd` 与 `shadow_renderer.gd`：默认矢量椭圆、四向锚点 (96,270)、192×288 透明底，按动作覆写半径/透明度（负重加宽、拄拐收窄、受伤略窄、行走随帧呼吸）；合成时先影后人；可独立导出 `shadow/<dir>.png`（多页带 `_pNN`）；运行时 `CharacterShadow` 优先读独立影子页，缺页按 ShadowSpec 实时缓存回退。**注意：随机人物工坊 UI 默认只开“影子预览”，独立影子层导出默认关闭（保留旧 UI 测试 238 文件精确断言）；需要独立影子层时在界面点开【导影】，或用 API `shadow=true`**。
+- **帧率/图集/导出**：5 档帧率预设 `classic_8(8fps)/smooth_12(12)/cinematic_24(24)/film_30(30)/ultra_60(60)`；`pose_at` 对非 6 帧关键姿态做线性插值（修掉 12 帧只是重复 6 帧的旧行为）；导出支持 `preset/fps/frames/scale(1–6)/supersample(1–3)/style_preset/expression/shadow/max_atlas_edge`；预检拒坏角色；单页超 `max_atlas_edge` 自动按帧段拆页 `sheets/<dir>_pNN.png` 与 `all_directions_pNN.png`，meta 增加 `atlas_pages`，SpriteFrames 跨页 ExtResource 仍可播放；`classic_8` 默认仍 34 文件、旧 meta 字段与文件名兼容。
+- **2D 风格/表情**：`style_preset.gd` 提供 `xuanzhi`（默认逐像素不变）/`ink_light`/`clean_cartoon`/`plain_low`；`expression_library.gd` 7 表情（neutral/smile/sad/angry/surprised/pain/shy）映射眼眉嘴与 `fx_none/blush/sweat/anger` 槽；表情作为人工审过的离散预设可用到硬区间以拉开差异，仍不写回角色参数、不越过硬区间；`parts.json` 新增 `fx_sweat/fx_anger`（登记部件 171→173、主件 92→94）。
+- **3D 外部角色库 + 三渲二 + 扩展动作**：`bake3d/role_library.gd` 定义契约 v1（`<root>/<id>/character.json + GLB`，校验必填、GLB 头、80MB 上限、scale 0.2–5、Y-up、禁用 script/exec、许可缺失警告、严格模式拦截）；`toon_preset.gd` 提供 pbr 默认不改材质、国风平涂/柔和纸感/清晰描边（分阶光照 + 反壳描边）；`sprite_baker.gd` 接入外部角色优先加载、`actions.clip` 映射、三渲二与 manifest/credits；烘焙面板新增「三渲二」下拉并自动扫描角色库；`ACTIONS` 增加受伤跛行/捂伤/负重/拄拐/抬手 5 个同名动作（UI 默认只勾 idle/walk/run，旧默认图集/耗时不变）。真窗实测外部 GLB + `guofeng_flat` 烘焙成功（`v29_ext_bake`、`v29_ext_bake_pbr/toon`）。
+- **3D 组装协议（v3.0 起步）**：新增 `bake3d/assembly_spec.gd`：底模 + 发/衣/鞋/配饰清单、参数区间适配、冲突/依赖拦截、参数级穿模预警（负余量拦截、偏紧/过厚/长摆紧腿 warning，明示不替代逐顶点几何检测）、确定性随机组装、`clone_with_palette` 换色不重烘、按 z_layer 输出挂载计划；**不含 3D 美术部件模型包与逐顶点碰撞实测**。
+- **运行时组件**：新增 `character_runtime/character_sprite.gd`（加载导出目录/多动作目录、播放/方向/速度/影子开关、缺动作 idle→stand→首个可用回退与 `last_error`）与 `character_shadow.gd`（独立影子页优先 + 实时回退）。
+- **2D 立绘分层试点（v3.1 起步）**：新增 `portrait2d/portrait_spec.gd` 与 `portrait_composer.gd`：`portrait.json + layers/*.png` 协议、分组/画布/锚点/表情/口型/眨眼状态解析、PNG 叠层合成、缺层跳过与全缺回退 `fallback_image`、严格模式、眨眼/口型序列、分层包导出（portrait.json/layers/preview.png/credits.txt/manifest.json）；**是分层 PNG 合成试点，不是自动 Live2D/3D 三渲二立绘生成器，也不含自动绑骨**。
+- **实测（2026-12-21）**：`plugin.cfg` 升 **2.9.0**；`compile_check` 79/0；`character_studio_v29_test` 81/0；`character_studio_v30_assembly_test` 34/0；`character_studio_v31_portrait_test` 33/0；R1 六套 `schema 43/0、guard 42/0、formula 63/0、leg 26/0、part_rules 46/0、determinism 26/0`；R2 `formula 61/0、motion 43/0、export 76/0、head_render 9/0`；真窗 `r2_ui` 1280×720 与 1920×1080 均 64/0；`r1_ui` 1280/1920 均 95/0；旧回归 `v25_t1_t3` 50/0、`v25_t4` 39/0、`v25_t5` 81/0、`character_summary` 118/0、`v26_vector3d` 93/0、`v22_feature_test` 145/0（本次性能断言通过，阈值未改）。日志：`build/stage_studio/character_studio_v3/logs/`；证据：`build/stage_studio/character_studio_v3/v29_test/`、`v29_ext_bake*/`、`v31_portrait_test/`。`artpack_dir_test`、`tool_update_test` 本轮未复跑（前者交互等待、后者依赖联网），旧结论沿用 v2.8.2。
+- **如实边界**：3D 主力生产线仍是“外部 GLB + 现有自动绑定 + 三渲二烘焙 + 组装协议”，**没有内置 3D 发型/服装/鞋配饰模型资产库**；3D 逐顶点几何穿模/自动绑骨与 Blender/VRoid 资产接入未做；2D 立绘自动生成、PSD 解析、Inochi2D/iki/LivePortrait 实测未做；独立影子层在随机人物 UI 默认关闭导出（见上）；旧性能断言未放宽。
+
 ## v2.8.2（2026-12-20）· 随机人物工坊 R2.8.2：头部四向渲染全面修复（发型/帽子/发饰/胡须）
 
 在 v2.8.1 基础上修用户反馈的“辫子/发条跑到头前面、左右侧面头饰和头发不显示”，对头、头发、帽子、发饰、胡须的所有方向做一次全面核对；不改游戏源码与旧 NPC 素材、不删旧能力、不改公式/存档/导出格式。

@@ -9,6 +9,80 @@ const DIRS: Array[String] = ["down", "up", "left", "right"]
 const FRAME_COUNT := 6
 const FPS := 8
 
+## v2.9 帧率预设（2D/3D 共用同一套命名；默认 classic_8 保持旧 6 帧@8fps 输出不变）
+const FRAME_PRESETS := {
+	"classic_8": {"label": "经典 8fps", "fps": 8, "frames": 6, "desc": "默认兼容档：0.75 秒循环，与 R2 旧导出一致"},
+	"smooth_12": {"label": "流畅 12fps", "fps": 12, "frames": 9, "desc": "1.0 秒流畅循环，日常行走推荐"},
+	"standard_24": {"label": "标准 24fps", "fps": 24, "frames": 18, "desc": "24fps 电影感，图集分页自动处理"},
+	"high_30": {"label": "高帧 30fps", "fps": 30, "frames": 22, "desc": "30fps 高流畅档，4× 单格会自动分页"},
+	"ultra_60": {"label": "超高 60fps", "fps": 60, "frames": 45, "desc": "60fps 高级档：必须多页图集或降低单格像素"},
+}
+
+
+static func preset_ids() -> Array:
+	return ["classic_8", "smooth_12", "standard_24", "high_30", "ultra_60"]
+
+
+static func resolve_timing(action_id: String, options: Dictionary = {}) -> Dictionary:
+	## 解析 fps / 帧数：显式 fps/frames 优先；否则用 preset（默认 classic_8）；未知预设回退默认并给警告。
+	var preset_name := String(options.get("preset", options.get("fps_preset", "classic_8")))
+	var warnings: Array = []
+	var p: Dictionary = FRAME_PRESETS.get(preset_name, {})
+	if p.is_empty():
+		warnings.append("未知帧率预设 %s，已回退 classic_8" % preset_name)
+		preset_name = "classic_8"
+		p = FRAME_PRESETS[preset_name]
+	var fps := int(options.get("fps", p.get("fps", FPS)))
+	var frames := int(options.get("frames", options.get("frame_count", p.get("frames", FRAME_COUNT))))
+	if fps < 1 or fps > 60:
+		warnings.append("fps=%d 超出 1–60，已夹紧" % fps)
+	fps = clampi(fps, 1, 60)
+	if frames < 1 or frames > 120:
+		warnings.append("帧数=%d 超出 1–120，已夹紧" % frames)
+	frames = clampi(frames, 1, 120)
+	if preset_name == "ultra_60" and not options.has("fps") and not options.has("frames"):
+		warnings.append("ultra_60（60fps×45 帧）单页超 8192 时会自动拆多页图集")
+	return {"preset": preset_name, "preset_label": String(p.get("label", preset_name)), "fps": fps, "frames": frames, "warnings": warnings}
+
+
+static func pose_at(action: String, frame: int, direction: String = "down", frame_count: int = FRAME_COUNT) -> Dictionary:
+	## 任意帧数模式：6 的整数倍直接取原姿态；其它帧数在两个 6 帧关键姿态间平滑插值，保证高帧率动作连续。
+	var fc := maxi(1, frame_count)
+	var f: int = ((frame % fc) + fc) % fc
+	if fc == FRAME_COUNT:
+		return pose(action, f, direction)
+	var vf := float(f) * float(FRAME_COUNT) / float(fc)
+	var i0 := int(floor(vf)) % FRAME_COUNT
+	var i1 := (i0 + 1) % FRAME_COUNT
+	var t: float = vf - float(floor(vf))
+	var p0 := pose(action, i0, direction)
+	var p1 := pose(action, i1, direction)
+	var out := _blend(p0, p1, t)
+	out["frame"] = f
+	out["frames"] = fc
+	return out
+
+
+static func _blend(a: Variant, b: Variant, t: float) -> Variant:
+	if a is Dictionary and b is Dictionary:
+		var out := {}
+		var keys: Array = (a as Dictionary).keys()
+		for k in (b as Dictionary).keys():
+			if not (k in keys):
+				keys.append(k)
+		for k in keys:
+			if (a as Dictionary).has(k) and (b as Dictionary).has(k):
+				out[k] = _blend((a as Dictionary)[k], (b as Dictionary)[k], t)
+			else:
+				out[k] = a.get(k, b.get(k))
+		return out
+	if a is float or a is int:
+		if b is float or b is int:
+			return lerpf(float(a), float(b), t)
+	if a is Vector2 and b is Vector2:
+		return (a as Vector2).lerp(b as Vector2, t)
+	return a if t < 0.5 else b
+
 const ACTIONS := {
 	"stand": {
 		"label": "自然站立", "desc": "呼吸与轻微重心摆动，6 帧循环；适合待机/对话", "loop": true,

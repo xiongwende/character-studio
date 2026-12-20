@@ -1,0 +1,138 @@
+extends Node2D
+## CharacterStudio v3.0 · 运行时影子组件（CharacterShadow）
+## 与 CharacterSprite 同挂在一个根节点下：角色在脚底原点，影子组件把单格影子对齐到相同锚点。
+## 优先使用导出时单独烘出的 shadow/<方向>.png；没有时按 ShadowSpec 实时画软椭圆（回退）。
+
+const ShadowRenderer := preload("res://addons/character_studio/paperdoll/shadow/shadow_renderer.gd")
+const ShadowSpec := preload("res://addons/character_studio/paperdoll/shadow/shadow_spec.gd")
+
+var shadow_spec: Dictionary = {}
+var world_meta: Dictionary = {}
+var scale_factor := 1.0
+var anchor := Vector2(96, 270)
+var current_action := "idle"
+var current_direction := "down"
+var current_frame := 0
+var frames := 6
+var runtime_enabled := true
+var visible_by_action := true
+var _export_textures: Dictionary = {}   # direction -> Texture2D
+var _export_pages: Dictionary = {}      # direction -> Array[{tex, frame_start, frame_end, regions}]
+var _fallback_tex: Texture2D = null
+var _fallback_key := ""
+var _filtered_shadow: Dictionary = {}
+
+
+func _ready() -> void:
+	if shadow_spec.is_empty():
+		shadow_spec = ShadowSpec.resolve({})
+	queue_redraw()
+
+
+func load_from_export(meta: Dictionary, dir_res: String) -> bool:
+	## 读取 frames_meta.json 的 shadow 段；存在独立影子页时加载纹理，否则只保留 ShadowSpec 并实时回退绘制。
+	world_meta = meta.get("world_meta", {}) if meta.get("world_meta", {}) is Dictionary else {}
+	var cell := _arr2(meta.get("cell", [192, 288]), [192, 288])
+	var anc := _arr2(meta.get("anchor", [96, 270]), [96, 270])
+	anchor = Vector2(anc[0], anc[1])
+	scale_factor = float(meta.get("scale", 1.0))
+	var sh: Dictionary = meta.get("shadow", {}) if meta.get("shadow", {}) is Dictionary else {}
+	shadow_spec = (sh.get("spec", {}) as Dictionary) if sh.get("spec", {}) is Dictionary else ShadowSpec.resolve({})
+	var pages: Dictionary = sh.get("pages", {}) if sh.get("pages", {}) is Dictionary else {}
+	_export_textures.clear()
+	_export_pages.clear()
+	for d in pages.keys():
+		var arr: Array = pages[d] if pages[d] is Array else []
+		var plist: Array = []
+		for pi in arr:
+			if not (pi is Dictionary):
+				continue
+			var pd: Dictionary = pi as Dictionary
+			var fpath := String(pd.get("file", ""))
+			if fpath == "":
+				continue
+			var absf := fpath if (fpath.begins_with("res://") or fpath.begins_with("user://")) else ProjectSettings.globalize_path(fpath)
+			var img: Image = null
+			if fpath.begins_with("res://") and ResourceLoader.exists(fpath):
+				var t := ResourceLoader.load(fpath) as Texture2D
+				if t != null:
+					_export_textures[d] = t
+			if not _export_textures.has(d) and FileAccess.file_exists(absf):
+				img = Image.load_from_file(absf)
+				if img != null:
+					_export_textures[d] = ImageTexture.create_from_image(img)
+			plist.append({"page": int(pd.get("page", 1)), "file": fpath, "frame_start": int(pd.get("frame_start", 0)), "frame_end": int(pd.get("frame_end", 0)), "regions": pd.get("regions", [])})
+		_export_pages[d] = plist
+	# 没有烘出的影子页，但有 ShadowSpec：后续按需回退实时渲染
+	_fallback_tex = null
+	_fallback_key = ""
+	queue_redraw()
+	return not shadow_spec.is_empty()
+
+
+func set_runtime_state(enabled: bool, action_id: String, frame: int, frame_count: int, direction: String) -> void:
+	runtime_enabled = enabled
+	current_action = action_id
+	current_frame = frame
+	frames = maxi(1, frame_count)
+	current_direction = direction
+	_filtered_shadow = ShadowSpec.resolve(shadow_spec, current_action, current_frame, frames)
+	var mode := String(shadow_spec.get("mode", "vector_ellipse"))
+	visible_by_action = runtime_enabled and String(_filtered_shadow.get("mode", "none")) != "none"
+	visible = visible_by_action
+	queue_redraw()
+
+
+func set_shadow_spec(patch: Dictionary) -> void:
+	for k in patch.keys():
+		shadow_spec[String(k)] = patch[k]
+	_fallback_key = ""
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not visible_by_action:
+		return
+	var mode := String(shadow_spec.get("mode", "vector_ellipse"))
+	if mode == "none":
+		return
+	# 1) 有导出影子页：直接按帧区域画（与角色单格等大，偏移让锚点对齐原点）
+	if _export_textures.has(current_direction) and _export_pages.has(current_direction):
+		var tex: Texture2D = _export_textures[current_direction]
+		var reg := Rect2(0, 0, 0, 0)
+		for pi in (_export_pages[current_direction] as Array):
+			var pd: Dictionary = pi as Dictionary
+			if current_frame >= int(pd["frame_start"]) and current_frame <= int(pd["frame_end"]):
+				var regs: Array = pd.get("regions", []) if pd.get("regions", []) is Array else []
+				var local_i: int = current_frame - int(pd["frame_start"])
+				if local_i >= 0 and local_i < regs.size() and regs[local_i] is Array and (regs[local_i] as Array).size() >= 4:
+					var r: Array = regs[local_i]
+					reg = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+				break
+		if reg.size.x > 0.0 and tex != null:
+			draw_texture_rect_region(tex, Rect2(-anchor, reg.size), reg)
+			return
+	# 2) 回退：按 ShadowSpec 实时生成一张软椭圆贴图（缓存到参数变化）
+	var key := "%s|%s|%d|%d|%s|%.2f|%.2f|%.2f|%.2f|%s" % [
+		current_action, current_direction, current_frame, frames,
+		String(_filtered_shadow.get("mode", "vector_ellipse")), float(_filtered_shadow.get("radius_x", 24.0)),
+		float(_filtered_shadow.get("radius_y", 7.5)), float(_filtered_shadow.get("opacity", 0.30)),
+		float(_filtered_shadow.get("offset_x", 0.0)), String(_filtered_shadow.get("color", "#1a1512"))
+	]
+	if _fallback_key != key or _fallback_tex == null:
+		var spec_copy := {"shadow": _filtered_shadow}
+		var sc := int(round(scale_factor))
+		if sc <= 1:
+			sc = 1
+		var img: Image = ShadowRenderer.render_shadow(spec_copy, current_direction, {"scale": 1, "action": "", "frame": 0, "frames": 1})
+		_fallback_tex = ImageTexture.create_from_image(img)
+		_fallback_key = key
+	if _fallback_tex != null:
+		var base_anchor := Vector2(96, 270) * scale_factor
+		draw_texture_rect(_fallback_tex, Rect2(-base_anchor, Vector2(192, 288) * scale_factor), false)
+
+
+func _arr2(v: Variant, fallback: Array) -> Array:
+	if v is Array and (v as Array).size() >= 2:
+		return [float((v as Array)[0]), float((v as Array)[1])]
+	return fallback.duplicate()

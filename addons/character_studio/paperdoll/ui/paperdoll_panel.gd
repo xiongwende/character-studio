@@ -19,6 +19,10 @@ const CharacterRenderer := preload("res://addons/character_studio/paperdoll/rend
 const PreviewScript := preload("res://addons/character_studio/paperdoll/ui/paperdoll_preview.gd")
 const PoseLibrary := preload("res://addons/character_studio/paperdoll/motion/pose_library.gd")
 const AnimationExporter := preload("res://addons/character_studio/paperdoll/motion/animation_exporter.gd")
+const ShadowRenderer := preload("res://addons/character_studio/paperdoll/shadow/shadow_renderer.gd")
+const ShadowSpec := preload("res://addons/character_studio/paperdoll/shadow/shadow_spec.gd")
+const StylePreset := preload("res://addons/character_studio/paperdoll/style/style_preset.gd")
+const ExpressionLibrary := preload("res://addons/character_studio/paperdoll/expression/expression_library.gd")
 const UiKit := preload("res://addons/character_studio/ui/cs_ui_kit.gd")
 const CsPaths := preload("res://addons/character_studio/core/paths.gd")
 
@@ -136,6 +140,21 @@ var _export_scale_opt: OptionButton
 var _export_dir_edit: LineEdit
 var _btn_export_all: Button
 var _last_action_export_dir := ""
+# v2.9 画面风格 / 表情 / 影子 / 帧率与导出
+var _style_opt: OptionButton
+var _expr_opt: OptionButton
+var _tog_shadow: Button
+var _tog_shadow_export: Button
+var _shadow_export := false
+var _fps_preset_opt: OptionButton
+var _export_ext_opt: OptionButton
+var _export_ss_opt: OptionButton
+var _style_preset := "xuanzhi"
+var _expression_id := "neutral"
+var _shadow_preview := true
+var _fps_preset := "classic_8"
+var _export_ext_scale := 0
+var _export_ss := 2
 
 
 func _ready() -> void:
@@ -410,6 +429,60 @@ func _build_center(body: HBoxContainer) -> void:
 	_tog_bg.tooltip_text = "在宣纸浅底与深色底之间切换，方便检查轮廓"
 	_tog_bg.toggled.connect(func(on: bool): _on_overlay_toggled("bg", on, _tog_bg))
 	row2.add_child(_tog_bg)
+	# v2.9 画面行：风格预设 / 表情 / 影子预览 / 帧率预设
+	var row_v29 := HFlowContainer.new()
+	row_v29.add_theme_constant_override("h_separation", 4)
+	row_v29.add_theme_constant_override("v_separation", 3)
+	mid.add_child(row_v29)
+	row_v29.add_child(UiKit.make_label("画面", 12, UiKit.C_MUTED))
+	_style_opt = OptionButton.new()
+	_style_opt.custom_minimum_size = Vector2(94, 28)
+	_style_opt.add_theme_font_size_override("font_size", 11)
+	_style_opt.focus_mode = Control.FOCUS_ALL
+	_style_opt.tooltip_text = "2D 画面风格：宣纸平涂（默认）/ 墨线淡彩 / 清晰卡通 / 朴素低配"
+	for sid in StylePreset.preset_ids():
+		var sp: Dictionary = StylePreset.get_preset(String(sid))
+		_style_opt.add_item(String(sp.get("label", sid)))
+		_style_opt.set_item_metadata(_style_opt.item_count - 1, String(sid))
+	_style_opt.select(0)
+	_style_opt.item_selected.connect(_on_style_changed)
+	row_v29.add_child(_style_opt)
+	_expr_opt = OptionButton.new()
+	_expr_opt.custom_minimum_size = Vector2(70, 28)
+	_expr_opt.add_theme_font_size_override("font_size", 11)
+	_expr_opt.focus_mode = Control.FOCUS_ALL
+	_expr_opt.tooltip_text = "2D 表情：映射到眼/眉/嘴参数与腮红/汗滴/青筋符号"
+	for eid in ExpressionLibrary.expression_ids():
+		_expr_opt.add_item(ExpressionLibrary.label(String(eid)))
+		_expr_opt.set_item_metadata(_expr_opt.item_count - 1, String(eid))
+	_expr_opt.select(0)
+	_expr_opt.item_selected.connect(_on_expression_changed)
+	row_v29.add_child(_expr_opt)
+	_tog_shadow = _make_toggle_chip("影子", 50)
+	_tog_shadow.tooltip_text = "开关地面软椭圆影子（预览与导出共用；导出时单独输出影子层）"
+	_tog_shadow.button_pressed = true
+	_tog_shadow.toggled.connect(_on_shadow_toggled)
+	row_v29.add_child(_tog_shadow)
+	_tog_shadow_export = _make_toggle_chip("导影", 50)
+	_tog_shadow_export.tooltip_text = "导出时单独输出影子层（shadow/<方向>.png 与影子元数据）；默认关，保持旧导出 34 文件/动作不变，需要影子层时再打开"
+	_tog_shadow_export.button_pressed = false
+	_tog_shadow_export.toggled.connect(func(on: bool):
+		_shadow_export = on
+		_set_status("导出包含独立影子层：%s（角色身体帧仍不含影子，叠放由引擎/运行时完成）" % ("开启" if on else "关闭"), false))
+	row_v29.add_child(_tog_shadow_export)
+	row_v29.add_child(UiKit.make_label("帧率", 12, UiKit.C_MUTED))
+	_fps_preset_opt = OptionButton.new()
+	_fps_preset_opt.custom_minimum_size = Vector2(104, 28)
+	_fps_preset_opt.add_theme_font_size_override("font_size", 11)
+	_fps_preset_opt.focus_mode = Control.FOCUS_ALL
+	_fps_preset_opt.tooltip_text = "帧率预设：经典 8fps（默认 6 帧）/ 流畅 12fps / 标准 24fps / 高帧 30fps / 超高 60fps（自动多页图集）"
+	for pid in PoseLibrary.preset_ids():
+		var pp: Dictionary = PoseLibrary.FRAME_PRESETS[String(pid)]
+		_fps_preset_opt.add_item("%s %d帧" % [String(pp["label"]), int(pp["frames"])])
+		_fps_preset_opt.set_item_metadata(_fps_preset_opt.item_count - 1, String(pid))
+	_fps_preset_opt.select(0)
+	_fps_preset_opt.item_selected.connect(_on_fps_preset_changed)
+	row_v29.add_child(_fps_preset_opt)
 	# 第三行：动作导出选项（比例 / 目录 / 一次导出全部 7 个动作）
 	var row3 := HFlowContainer.new()
 	row3.add_theme_constant_override("h_separation", 4)
@@ -425,6 +498,28 @@ func _build_center(body: HBoxContainer) -> void:
 		_export_scale_opt.add_item("%d×" % int(sc), int(sc))
 	_export_scale_opt.select(0)
 	row3.add_child(_export_scale_opt)
+	_export_ext_opt = OptionButton.new()
+	_export_ext_opt.custom_minimum_size = Vector2(58, 28)
+	_export_ext_opt.add_theme_font_size_override("font_size", 11)
+	_export_ext_opt.focus_mode = Control.FOCUS_ALL
+	_export_ext_opt.tooltip_text = "超大倍率（高级）：在左侧 1–4× 基础上可提升到 5× 或 6×（单格 960×1440 / 1152×1728）"
+	_export_ext_opt.add_item("4×内", 0)
+	_export_ext_opt.add_item("5×", 5)
+	_export_ext_opt.add_item("6×", 6)
+	_export_ext_opt.select(0)
+	_export_ext_opt.item_selected.connect(_on_export_ext_changed)
+	row3.add_child(_export_ext_opt)
+	_export_ss_opt = OptionButton.new()
+	_export_ss_opt.custom_minimum_size = Vector2(56, 28)
+	_export_ss_opt.add_theme_font_size_override("font_size", 11)
+	_export_ss_opt.focus_mode = Control.FOCUS_ALL
+	_export_ss_opt.tooltip_text = "超采样抗锯齿倍数 1–3（默认 2；越高边缘越平滑，导出耗时略增）"
+	_export_ss_opt.add_item("SS1", 1)
+	_export_ss_opt.add_item("SS2", 2)
+	_export_ss_opt.add_item("SS3", 3)
+	_export_ss_opt.select(1)
+	_export_ss_opt.item_selected.connect(_on_export_ss_changed)
+	row3.add_child(_export_ss_opt)
 	row3.add_child(UiKit.make_label("目录", 12, UiKit.C_MUTED))
 	_export_dir_edit = LineEdit.new()
 	_export_dir_edit.text = CsPaths.PAPERDOLL_EXPORTS_DIR
@@ -708,11 +803,42 @@ func _sync_all(rebuild_slots: bool) -> void:
 	else:
 		_sync_slot_widgets()
 	_sync_preset_buttons()
+	_sync_v29_widgets()
 	_update_info()
 	_update_inspector()
 	_sync_action_widgets()
 	_sync_legacy_button()
 	_syncing_ui = false
+
+
+func _sync_v29_widgets() -> void:
+	if _spec.is_empty():
+		return
+	var rend: Variant = _spec.get("render", {})
+	if rend is Dictionary:
+		var sid := String((rend as Dictionary).get("style_preset", "xuanzhi"))
+		if StylePreset.is_valid(sid):
+			_style_preset = sid
+	if _style_opt != null:
+		for i in range(_style_opt.item_count):
+			if String(_style_opt.get_item_metadata(i)) == _style_preset:
+				_style_opt.select(i)
+				break
+	var sh: Variant = _spec.get("shadow", {})
+	if sh is Dictionary:
+		_shadow_preview = bool((sh as Dictionary).get("enabled", true)) and String((sh as Dictionary).get("mode", "vector_ellipse")) != "none"
+	if _tog_shadow != null:
+		_tog_shadow.set_pressed_no_signal(_shadow_preview)
+	if _expr_opt != null:
+		for i in range(_expr_opt.item_count):
+			if String(_expr_opt.get_item_metadata(i)) == _expression_id:
+				_expr_opt.select(i)
+				break
+	if _fps_preset_opt != null:
+		for i in range(_fps_preset_opt.item_count):
+			if String(_fps_preset_opt.get_item_metadata(i)) == _fps_preset:
+				_fps_preset_opt.select(i)
+				break
 
 
 func _sync_guard_widgets() -> void:
@@ -835,12 +961,37 @@ func _update_inspector() -> void:
 
 # ── 预览 ────────────────────────────────────────────────────
 
+func _cur_frames() -> int:
+	return int(PoseLibrary.resolve_timing("", {"preset": _fps_preset})["frames"])
+
+
+func _cur_fps() -> int:
+	return int(PoseLibrary.resolve_timing("", {"preset": _fps_preset})["fps"])
+
+
+func _visual_options(extra: Dictionary = {}) -> Dictionary:
+	var o: Dictionary = extra.duplicate(true)
+	if _style_preset != "" and _style_preset != "xuanzhi":
+		o["style_preset"] = _style_preset
+	if _expression_id != "" and _expression_id != "neutral":
+		o["expression"] = _expression_id
+	return o
+
+
+func _maybe_composite_shadow(img: Image, dir: String, action_id: String = "", frame: int = 0, frames: int = 6) -> Image:
+	if img == null or img.is_empty() or not _shadow_preview:
+		return img
+	var sh: Image = ShadowRenderer.render_shadow(_spec, dir, {"scale": 1, "action": action_id, "frame": frame, "frames": frames})
+	return ShadowRenderer.composite(img, sh)
+
+
 func _render_one(dir: String) -> Texture2D:
 	if _spec.is_empty():
 		return null
-	var img: Image = CharacterRenderer.render(_spec, dir, {"scale": 1, "supersample": 2})
+	var img: Image = CharacterRenderer.render(_spec, dir, _visual_options({"scale": 1, "supersample": 2}))
 	if img == null or img.is_empty():
 		return null
+	img = _maybe_composite_shadow(img, dir, "", 0, 6)
 	var tex := ImageTexture.create_from_image(img)
 	_preview_tex[dir] = tex
 	return tex
@@ -863,14 +1014,16 @@ func refresh_all_previews() -> void:
 		_preview.set_direction(_current_dir)
 		_sync_action_widgets()
 		return
-	# 动作模式：每个方向先备好第 0 帧给缩略图，当前方向备齐 6 帧供播放/逐帧
+	# 动作模式：每个方向先备好第 0 帧给缩略图，当前方向备齐全部帧供播放/逐帧
+	var fc := _cur_frames()
+	var fps := _cur_fps()
 	_anim_tex.clear()
 	for d2 in DIRS:
 		_anim_tex[d2] = [_render_action_frame(d2, _action_id, 0)]
 	_ensure_action_dir(_current_dir)
-	_frame_index = clampi(_frame_index, 0, PoseLibrary.FRAME_COUNT - 1)
-	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
-	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_frame_index = clampi(_frame_index, 0, fc - 1)
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), fps, _frame_index, fc)
+	_preview.set_character(_spec, PoseLibrary.pose_at(_action_id, _frame_index, _current_dir, fc))
 	_preview.set_direction(_current_dir)
 	_sync_action_widgets()
 
@@ -878,18 +1031,21 @@ func refresh_all_previews() -> void:
 func _render_action_frame(dir: String, action: String, frame: int) -> Texture2D:
 	if _spec.is_empty():
 		return null
-	var img: Image = CharacterRenderer.render(_spec, dir, {"scale": 1, "supersample": 2, "action": action, "frame": frame})
+	var fc := _cur_frames()
+	var img: Image = CharacterRenderer.render(_spec, dir, _visual_options({"scale": 1, "supersample": 2, "action": action, "frame": frame, "frames": fc}))
 	if img == null or img.is_empty():
 		return null
+	img = _maybe_composite_shadow(img, dir, action, frame, fc)
 	return ImageTexture.create_from_image(img)
 
 
 func _ensure_action_dir(dir: String) -> void:
-	## 保证该方向 6 帧都已生成（首次切到该方向或首次播放时补齐）
+	## 保证该方向全部帧都已生成（首次切到该方向或首次播放时补齐）
 	if _action_id == "" or _spec.is_empty():
 		return
 	var arr: Array = _anim_tex.get(dir, [])
-	for i in range(arr.size(), PoseLibrary.FRAME_COUNT):
+	var fc := _cur_frames()
+	for i in range(arr.size(), fc):
 		arr.append(_render_action_frame(dir, _action_id, i))
 	_anim_tex[dir] = arr
 
@@ -911,7 +1067,7 @@ func _sync_action_widgets() -> void:
 			_lbl_frame.text = "静态"
 			_lbl_frame.add_theme_color_override("font_color", UiKit.C_MUTED)
 		else:
-			_lbl_frame.text = "%d/%d · %dfps" % [_frame_index + 1, PoseLibrary.FRAME_COUNT, PoseLibrary.FPS]
+			_lbl_frame.text = "%d/%d · %dfps" % [_frame_index + 1, _cur_frames(), _cur_fps()]
 			_lbl_frame.add_theme_color_override("font_color", UiKit.C_GOLD_HI)
 	if _btn_frame_prev != null:
 		_btn_frame_prev.disabled = _action_id == ""
@@ -924,9 +1080,74 @@ func _ensure_play_timer() -> void:
 		return
 	_play_timer = Timer.new()
 	_play_timer.one_shot = false
-	_play_timer.wait_time = 1.0 / float(PoseLibrary.FPS)
+	_play_timer.wait_time = 1.0 / float(_cur_fps())
 	_play_timer.timeout.connect(_on_play_tick)
 	add_child(_play_timer)
+
+
+func _on_style_changed(index: int) -> void:
+	if _style_opt == null:
+		return
+	var sid := String(_style_opt.get_item_metadata(index))
+	if not StylePreset.is_valid(sid):
+		sid = "xuanzhi"
+	_style_preset = sid
+	if not _spec.is_empty():
+		CharacterSpec.set_render(_spec, {"style_preset": sid})
+	refresh_all_previews()
+	_set_status("画面风格：%s。%s" % [String(StylePreset.get_preset(sid).get("label", sid)), String(StylePreset.get_preset(sid).get("desc", ""))], false)
+
+
+func _on_expression_changed(index: int) -> void:
+	if _expr_opt == null:
+		return
+	var eid := String(_expr_opt.get_item_metadata(index))
+	if ExpressionLibrary.get_expression(eid).is_empty():
+		eid = "neutral"
+	_expression_id = eid
+	refresh_all_previews()
+	_set_status("2D 表情：%s（仅预览/导出时临时套用，不覆盖你的参数设定）" % ExpressionLibrary.label(eid), false)
+
+
+func _on_shadow_toggled(on: bool) -> void:
+	_shadow_preview = on
+	if not _spec.is_empty():
+		CharacterSpec.set_shadow(_spec, {"enabled": on})
+	refresh_all_previews()
+	_set_status("影子预览与导出：%s（独立软椭圆影子层，不烘进角色身体）" % ("开启" if on else "关闭"), false)
+
+
+func _on_fps_preset_changed(index: int) -> void:
+	if _fps_preset_opt == null:
+		return
+	var pid := String(_fps_preset_opt.get_item_metadata(index))
+	if not PoseLibrary.FRAME_PRESETS.has(pid):
+		pid = "classic_8"
+	_stop_playing()
+	_fps_preset = pid
+	_frame_index = 0
+	if not _spec.is_empty():
+		var timing := PoseLibrary.resolve_timing("", {"preset": pid})
+		CharacterSpec.set_export(_spec, {"fps_preset": pid, "fps": int(timing["fps"]), "frames": int(timing["frames"])})
+	refresh_all_previews()
+	var pp: Dictionary = PoseLibrary.FRAME_PRESETS[pid]
+	_set_status("帧率预设：%s（%d 帧 @%dfps，约 %.2f 秒循环）；导出时单页超 8192 会自动拆多页图集" % [
+		String(pp["label"]), int(pp["frames"]), int(pp["fps"]), float(pp["frames"]) / float(maxi(int(pp["fps"]), 1))
+	], false)
+
+
+func _on_export_ext_changed(index: int) -> void:
+	if _export_ext_opt == null:
+		return
+	_export_ext_scale = int(_export_ext_opt.get_item_id(index))
+	_set_status("导出倍率：%s（在 1–4× 选项之上启用超大档）" % (("基础 1–4×" if _export_ext_scale == 0 else "%d×" % _export_ext_scale)), false)
+
+
+func _on_export_ss_changed(index: int) -> void:
+	if _export_ss_opt == null:
+		return
+	_export_ss = clampi(int(_export_ss_opt.get_item_id(index)), 1, 3)
+	_set_status("导出超采样：SS%d（越高边缘越平滑，导出耗时略增）" % _export_ss, false)
 
 
 func _on_action_selected_index(index: int) -> void:
@@ -954,7 +1175,7 @@ func set_action(action_id: String) -> void:
 	else:
 		var a := PoseLibrary.get_action(action_id)
 		_set_status("动作预览：%s（%d 向 × %d 帧 @%dfps）——%s。点中央大图或 ‹ › 逐帧，点【▶ 播放】循环播放" % [
-			String(a.get("label", action_id)), 4, PoseLibrary.FRAME_COUNT, PoseLibrary.FPS, String(a.get("desc", ""))
+			String(a.get("label", action_id)), 4, _cur_frames(), _cur_fps(), String(a.get("desc", ""))
 		], false)
 
 
@@ -970,14 +1191,16 @@ func refresh_action_preview_only() -> void:
 		_preview.set_direction(_current_dir)
 		_sync_action_widgets()
 		return
-	# 切动作/换动作重算：清掉旧动作缓存，四向各备第 0 帧，当前方向备齐 6 帧
+	# 切动作/换动作重算：清掉旧动作缓存，四向各备第 0 帧，当前方向备齐全部帧
+	var fc := _cur_frames()
+	var fps := _cur_fps()
 	_anim_tex.clear()
 	for d2 in DIRS:
 		_anim_tex[d2] = [_render_action_frame(d2, _action_id, 0)]
 	_ensure_action_dir(_current_dir)
-	_frame_index = clampi(_frame_index, 0, PoseLibrary.FRAME_COUNT - 1)
-	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
-	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_frame_index = clampi(_frame_index, 0, fc - 1)
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), fps, _frame_index, fc)
+	_preview.set_character(_spec, PoseLibrary.pose_at(_action_id, _frame_index, _current_dir, fc))
 	_preview.set_direction(_current_dir)
 	_sync_action_widgets()
 
@@ -1000,7 +1223,7 @@ func _start_playing() -> void:
 	_ensure_play_timer()
 	_ensure_action_dir(_current_dir)
 	_playing = true
-	_play_timer.wait_time = 1.0 / float(PoseLibrary.FPS)
+	_play_timer.wait_time = 1.0 / float(_cur_fps())
 	_play_timer.start()
 	_sync_action_widgets()
 
@@ -1017,7 +1240,7 @@ func _on_play_tick() -> void:
 	if _action_id == "" or _preview == null:
 		return
 	_ensure_action_dir(_current_dir)
-	_frame_index = (_frame_index + 1) % PoseLibrary.FRAME_COUNT
+	_frame_index = (_frame_index + 1) % _cur_frames()
 	_apply_current_frame()
 
 
@@ -1027,7 +1250,7 @@ func _step_frame(delta: int) -> void:
 	if _playing:
 		_stop_playing()
 	_ensure_action_dir(_current_dir)
-	_frame_index = posmod(_frame_index + delta, PoseLibrary.FRAME_COUNT)
+	_frame_index = posmod(_frame_index + delta, _cur_frames())
 	_apply_current_frame()
 
 
@@ -1036,9 +1259,11 @@ func _on_preview_frame_advance_requested(_dir: String) -> void:
 
 
 func _apply_current_frame() -> void:
+	var fc := _cur_frames()
+	var fps := _cur_fps()
 	_preview.set_frame(_frame_index)
-	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), PoseLibrary.FPS, _frame_index, PoseLibrary.FRAME_COUNT)
-	_preview.set_character(_spec, PoseLibrary.pose(_action_id, _frame_index, _current_dir))
+	_preview.set_animation_frames(_anim_tex, _action_id, PoseLibrary.action_label(_action_id), fps, _frame_index, fc)
+	_preview.set_character(_spec, PoseLibrary.pose_at(_action_id, _frame_index, _current_dir, fc))
 	_sync_action_widgets()
 
 
@@ -1081,6 +1306,8 @@ func export_all_actions(options: Dictionary = {}) -> Dictionary:
 
 
 func _export_scale_value() -> int:
+	if _export_ext_scale in [5, 6]:
+		return _export_ext_scale
 	if _export_scale_opt == null:
 		return 1
 	return clampi(_export_scale_opt.get_selected_id(), 1, 4)
@@ -1108,7 +1335,11 @@ func _validated_export_options() -> Dictionary:
 		_set_status("导出目录请用 res:// 开头且不要包含 ..（例如 res://assets/art/paperdoll）", true)
 		return {}
 	var char_dir := d.path_join(AnimationExporter.character_export_dir(_spec).get_file())
-	return {"scale": _export_scale_value(), "base_dir": char_dir}
+	return {
+		"scale": _export_scale_value(), "supersample": _export_ss, "base_dir": char_dir,
+		"preset": _fps_preset, "shadow": _shadow_preview and _shadow_export,
+		"style_preset": _style_preset, "expression": _expression_id,
+	}
 
 
 func _on_export_action_pressed() -> void:
@@ -1122,10 +1353,11 @@ func _on_export_action_pressed() -> void:
 	if bool(r.get("ok", false)):
 		var cell_raw: Variant = meta.get("cell", [192, 288])
 		var cell: Array = cell_raw if (cell_raw is Array and (cell_raw as Array).size() >= 2) else [192, 288]
-		_set_status("已导出动作帧「%s」：%s（%d× 单格 %s × %s，4 向 × 6 帧 + 精灵表 + %s.tres + 预览场景 .tscn + frames_meta.json）" % [
+		_set_status("已导出动作帧「%s」：%s（%d× 单格 %s × %s，4 向 × %d 帧 @%dfps + 精灵表 + %s.tres + 预览场景 .tscn + frames_meta.json%s）" % [
 			PoseLibrary.action_label(aid), String(r.get("dir", "")),
 			int(meta.get("scale", _export_scale_value())), str(cell[0]), str(cell[1]),
-			aid
+			int(meta.get("frames", 6)), int(meta.get("fps", 8)), aid,
+			(" + 独立影子层" if (meta.get("shadow", {}) is Dictionary and bool((meta.get("shadow", {}) as Dictionary).get("enabled", false))) else "")
 		], false)
 	else:
 		_set_status("导出动作帧失败：%s" % String(r.get("error", "")), true)
@@ -1143,8 +1375,9 @@ func _on_export_all_pressed() -> void:
 		for it in done:
 			if it is Dictionary:
 				total_files += int((it as Dictionary).get("files", 0))
-		_set_status("已导出全部 %d 个动作到 %s（%d×，共 %d 个文件；每个动作含 4 向 × 6 帧 + 精灵表 + .tres + .tscn + frames_meta.json）" % [
-			done.size(), String(r.get("base_dir", "")), _export_scale_value(), total_files
+		_set_status("已导出全部 %d 个动作到 %s（%d×，%d 帧 @%dfps，共 %d 个文件；每个动作含 4 向逐帧 + 精灵表 + .tres + .tscn + frames_meta.json%s）" % [
+			done.size(), String(r.get("base_dir", "")), _export_scale_value(), _cur_frames(), _cur_fps(), total_files,
+			(" + 独立影子层" if _shadow_preview else "")
 		], false)
 	else:
 		var msg := "导出全部动作未完成：成功 %d 个，失败 %d 个" % [done.size(), failed.size()]

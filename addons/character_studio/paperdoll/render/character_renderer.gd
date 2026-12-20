@@ -12,6 +12,8 @@ const PaletteFormula := preload("res://addons/character_studio/paperdoll/formula
 const VectorCanvas := preload("res://addons/character_studio/paperdoll/render/vector_canvas.gd")
 const PartLibrary := preload("res://addons/character_studio/paperdoll/parts/part_library.gd")
 const PoseLibrary := preload("res://addons/character_studio/paperdoll/motion/pose_library.gd")
+const StylePreset := preload("res://addons/character_studio/paperdoll/style/style_preset.gd")
+const ExpressionLibrary := preload("res://addons/character_studio/paperdoll/expression/expression_library.gd")
 
 const CELL_W := 192
 const CELL_H := 288
@@ -24,15 +26,20 @@ const DIRECTIONS: Array = ["down", "up", "left", "right"]
 
 static func render(spec: Dictionary, direction: String = "down", options: Dictionary = {}) -> Image:
 	var dir := direction if direction in DIRECTIONS else "down"
+	# v2.9 表情：可临时套用表情参数与表情符号槽，不改调用方 spec；neutral/未指定保持原图
+	var spec_use: Dictionary = spec
+	var expr_id := String(options.get("expression", ""))
+	if expr_id != "" and expr_id != "neutral":
+		spec_use = ExpressionLibrary.apply_to_spec_copy(spec, expr_id)
 	# scale：最终输出倍率（1=192×288，2=384×576）；supersample：内部超采样抗锯齿倍数（默认 2）
 	var out_scale := clampi(int(options.get("scale", 1)), 1, 6)
 	var ss := clampi(int(options.get("supersample", 2)), 1, 3)
 	var draw_scale := out_scale * ss
-	var params_raw: Variant = spec.get("params", {})
+	var params_raw: Variant = spec_use.get("params", {})
 	var params: Dictionary = params_raw.duplicate(true) if params_raw is Dictionary else {}
-	var slots_raw: Variant = spec.get("slots", {})
+	var slots_raw: Variant = spec_use.get("slots", {})
 	var slots: Dictionary = slots_raw.duplicate(true) if slots_raw is Dictionary else {}
-	var arch := String(spec.get("archetype", ""))
+	var arch := String(spec_use.get("archetype", ""))
 	slots = PartLibrary.expand_slots(slots, arch)
 	# 动作姿态：options.pose 可直接给姿态字典；否则按 options.action / options.frame 从动作库取
 	var pose: Dictionary = {}
@@ -40,7 +47,7 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 	if pose_raw_opt is Dictionary:
 		pose = (pose_raw_opt as Dictionary).duplicate(true)
 	elif options.has("action"):
-		pose = PoseLibrary.pose(String(options.get("action", "stand")), int(options.get("frame", 0)), dir)
+		pose = PoseLibrary.pose_at(String(options.get("action", "stand")), int(options.get("frame", 0)), dir, int(options.get("frames", PoseLibrary.FRAME_COUNT)))
 	params["archetype"] = arch
 	var info := BodyFormula.compute(params, pose)
 	info["archetype"] = arch
@@ -49,8 +56,8 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 	var base := "side" if (dir == "left" or dir == "right") else dir
 	var formula_view := "right" if base == "side" else dir
 	var leg_res := LegFormula.compute(info, slots, formula_view)
-	var palette_id := String(spec.get("palette", "qinghe"))
-	var seed_i := int(spec.get("seed", 1))
+	var palette_id := String(spec_use.get("palette", "qinghe"))
+	var seed_i := int(spec_use.get("seed", 1))
 	var variation := float(params.get("palette_variation", 0.0))
 	var colors := PaletteFormula.resolve(palette_id, variation, "%d|%s" % [seed_i, palette_id])
 	# 配色兜底（理论上 spec 已校验，避免手工拼出非法 spec 时渲染崩）
@@ -61,7 +68,7 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 	var outline: Color = colors.get("outline", Color("#110F0D"))
 	var ctx := {
 		"c": canvas, "s": float(draw_scale), "scale_i": draw_scale,
-		"spec": spec, "params": params, "slots": slots, "arch": arch,
+		"spec": spec_use, "params": params, "slots": slots, "arch": arch,
 		"p": info, "f": face, "legs": leg_res, "col": colors,
 		"base": base, "dir": dir, "formula_view": formula_view,
 		"outline": outline,
@@ -84,7 +91,20 @@ static func render(spec: Dictionary, direction: String = "down", options: Dictio
 	var img := canvas.to_image(ss)
 	if dir == "left":
 		img.flip_x()
+	var style_id := String(options.get("style_preset", ""))
+	if style_id == "":
+		var rend: Variant = spec_use.get("render", {})
+		if rend is Dictionary:
+			style_id = String((rend as Dictionary).get("style_preset", "xuanzhi"))
+	if style_id != "" and style_id != "xuanzhi":
+		img = StylePreset.apply(img, style_id, seed_i)
 	return img
+
+
+static func render_shadow(spec: Dictionary, direction: String = "down", options: Dictionary = {}) -> Image:
+	## 入口转发到独立影子渲染器（保持调用方只依赖 CharacterRenderer）
+	var SR := load("res://addons/character_studio/paperdoll/shadow/shadow_renderer.gd")
+	return SR.render_shadow(spec, direction, options)
 
 
 # ============================================================================
@@ -342,6 +362,7 @@ static func _draw_scene_side(ctx: Dictionary) -> void:
 	if _slot_style(ctx, "outerwear") == "cape":
 		_draw_cape(ctx)
 	_draw_hair_long_side(ctx)
+	_draw_hair_side_back(ctx)
 	_draw_props(ctx)
 	_draw_pose_prop(ctx)
 	_push_head(ctx)
@@ -1415,11 +1436,18 @@ static func _draw_belt(ctx: Dictionary) -> void:
 	_fill(ctx, pts, bcol)
 	_stroke(ctx, pts, outline, edge, true)
 	_line(ctx, Vector2(-half + 1.5, wy + 0.45 * kw), Vector2(half - 1.5, wy + 0.45 * kw), bshade, 0.95, false)
-	# 腰结与两条垂带（正/背面偏右）
-	var kx2: float = half * 0.54
+	# 正面与背面不再共用同一套腰结：腰带在身体一侧打结（正面看偏右 / 背面看偏左），
+	# 背面另外加一道后腰压线与略短的双垂带，避免玩家把背面当成正面重复图。
+	var is_back := base == "up"
+	if is_back:
+		_line(ctx, Vector2(-half + 2.0, wy + 0.05 * kw), Vector2(half - 2.0, wy + 0.05 * kw), _shade(ctx, col["accent"], 0.16), 1.05, false)
+		_line(ctx, Vector2(0.0, wy + band_h - 0.2 * kw), Vector2(0.0, wy - band_h + 0.2 * kw), bshade, 0.8, false)
+	var dir_sign: float = -1.0 if is_back else 1.0
+	var kx2: float = half * 0.54 * dir_sign
 	var ky2: float = wy - band_h + 0.3 * kw
-	var tail_a := LegFormula.limb_polygon(Vector2(kx2 - 1.3 * kw, ky2), Vector2(kx2 - 2.4 * kw, ky2 - 12.0 * kw), 1.35 * kw, 1.0 * kw, 3)
-	var tail_b := LegFormula.limb_polygon(Vector2(kx2 + 1.0 * kw, ky2), Vector2(kx2 + 1.8 * kw, ky2 - 9.5 * kw), 1.25 * kw, 0.9 * kw, 3)
+	var tail_len: float = 9.5 if is_back else 12.0
+	var tail_a := LegFormula.limb_polygon(Vector2(kx2 - 1.3 * kw * dir_sign, ky2), Vector2(kx2 - 2.4 * kw * dir_sign, ky2 - tail_len * kw), 1.35 * kw, 1.0 * kw, 3)
+	var tail_b := LegFormula.limb_polygon(Vector2(kx2 + 1.0 * kw * dir_sign, ky2), Vector2(kx2 + 1.8 * kw * dir_sign, ky2 - (tail_len - 2.5) * kw), 1.25 * kw, 0.9 * kw, 3)
 	_fill(ctx, tail_a, _shade(ctx, col["accent"], 0.08))
 	_stroke(ctx, tail_a, outline, edge * 0.8, true)
 	_fill(ctx, tail_b, bshade)
@@ -1427,8 +1455,8 @@ static func _draw_belt(ctx: Dictionary) -> void:
 	_disc(ctx, Vector2(kx2, ky2), 2.15 * kw, bcol)
 	_stroke(ctx, _ellipse_pts(Vector2(kx2, ky2), 2.15 * kw, 2.15 * kw, 0.0, 12), outline, edge * 0.85, true)
 	# 垂带末端小穗
-	_disc(ctx, Vector2(kx2 - 2.4 * kw, ky2 - 12.6 * kw), 0.9 * kw, bshade)
-	_disc(ctx, Vector2(kx2 + 1.8 * kw, ky2 - 10.1 * kw), 0.85 * kw, bshade)
+	_disc(ctx, Vector2(kx2 - 2.4 * kw * dir_sign, ky2 - (tail_len + 0.6) * kw), 0.9 * kw, bshade)
+	_disc(ctx, Vector2(kx2 + 1.8 * kw * dir_sign, ky2 - (tail_len - 1.9) * kw), 0.85 * kw, bshade)
 
 
 static func _draw_decals(ctx: Dictionary) -> void:
@@ -1761,6 +1789,39 @@ static func _draw_face_down(ctx: Dictionary) -> void:
 	_draw_mouth_down(ctx)
 	# 胡须上层：山羊须/八字胡
 	_draw_beard_down(ctx, beard_style, false)
+	_draw_expression_marks(ctx, false)
+
+
+static func _draw_expression_marks(ctx: Dictionary, side_view: bool) -> void:
+	## 表情符号：汗滴（疼痛/紧张）与青筋（生气）。腮红仍在各自脸绘制分支里处理。
+	var style := _slot_style(ctx, "expression_fx", "none")
+	if style != "sweat" and style != "anger":
+		return
+	var f: Dictionary = ctx["f"]
+	var p: Dictionary = ctx["p"]
+	var kw: float = float(p["kw"])
+	var R: float = float(f["R"])
+	var H: float = float(f["H"])
+	var y_eye: float = float(f["y_eye"])
+	var hs: float = float(ctx["head_shift"])
+	if style == "sweat":
+		var sc := Color("#8fc8ec")
+		var so := Color("#3d6f8f")
+		var c := Vector2(hs + (0.74 if side_view else 0.78) * R, y_eye + (0.06 if side_view else 0.02) * H)
+		var drop := PackedVector2Array([
+			c + Vector2(0.0, 3.2 * kw), c + Vector2(1.7 * kw, 0.2 * kw),
+			c + Vector2(0.0, -2.1 * kw), c + Vector2(-1.7 * kw, 0.2 * kw),
+		])
+		_fill(ctx, drop, sc)
+		_stroke(ctx, drop, so, 0.75, true)
+		_disc(ctx, c + Vector2(-0.45 * kw, 0.4 * kw), 0.55 * kw, Color("#eef9ff"))
+	elif style == "anger":
+		var ac := Color("#d04c3e")
+		var c2 := Vector2(hs + (0.62 if side_view else 0.60) * R, float(f["y_top"]) - 0.18 * H)
+		for i in range(2):
+			var off := Vector2((float(i) * 2.0 - 1.0) * 1.9 * kw, 0.0)
+			_stroke(ctx, PackedVector2Array([c2 + off + Vector2(-1.7 * kw, 1.4 * kw), c2 + off + Vector2(0.0, 0.0), c2 + off + Vector2(-1.7 * kw, -1.4 * kw)]), ac, 1.0, false, true)
+			_stroke(ctx, PackedVector2Array([c2 + off + Vector2(1.7 * kw, 1.4 * kw), c2 + off + Vector2(0.0, 0.0), c2 + off + Vector2(1.7 * kw, -1.4 * kw)]), ac, 1.0, false, true)
 
 
 static func _eye_lens_points(center: Vector2, w: float, h: float, tilt: float, style: String, outer_drop: float) -> Dictionary:
@@ -1971,6 +2032,7 @@ static func _draw_face_side(ctx: Dictionary) -> void:
 	_stroke(ctx, _quad_pts(l, ctrl, r, 6), ctx["lip"], float(m["lip_w"]), false, true)
 	# 胡须上层
 	_draw_beard_side(ctx, beard_style, false)
+	_draw_expression_marks(ctx, true)
 
 
 static func _draw_beard_down(ctx: Dictionary, style: String, base_stage: bool) -> void:
@@ -2473,6 +2535,45 @@ static func _draw_hair_long_side(ctx: Dictionary) -> void:
 	_stroke(ctx, pts, outline, edge * 1.1, true)
 	var hc: Color = _shade(ctx, col["hair"], 0.22)
 	_line(ctx, Vector2(hs - R * 0.78, y_top - 0.32 * H), Vector2(hs - R * 0.98, bottom_y + 8.0), hc, 1.0, false)
+
+
+static func _draw_hair_side_back(ctx: Dictionary) -> void:
+	## 侧视短发/盘发的后脑与后颈底层发片：画在头部皮肤之前，避免短发侧视露出后脑勺肤色。
+	## 长发走 _draw_hair_long_side，秃顶不画。
+	var style := _slot_style(ctx, "hair", "low_bun")
+	if style == "long" or style == "bald":
+		return
+	var f: Dictionary = ctx["f"]
+	var col: Dictionary = ctx["col"]
+	var outline: Color = ctx["outline"]
+	var edge := float(ctx["edge"])
+	var R: float = float(f["R"])
+	var H: float = float(f["H"])
+	var y_top: float = float(f["y_top"])
+	var hs: float = float(ctx["head_shift"])
+	var hv: float = float(f["hair"]["volume"])
+	var bw: float = clampf(hv, 0.85, 1.18)
+	# 只占后脑/后颈区域（x ≤ -0.62R）：不侵入 ±0.50R 的脸颊/眼周安全带，
+	# 否则会复发“侧脸头发横穿脸颊/像黑胡子”的老问题（R2 专项回归会抓）。
+	var pts := PackedVector2Array([
+		Vector2(hs - R * 0.64 * bw, y_top - 0.10 * H),
+		Vector2(hs - R * 0.94 * bw, y_top - 0.08 * H),
+		Vector2(hs - R * 1.04 * bw, y_top - 0.28 * H),
+		Vector2(hs - R * 1.02 * bw, y_top - 0.53 * H),
+		Vector2(hs - R * 0.93 * bw, y_top - 0.75 * H),
+		Vector2(hs - R * 0.80 * bw, y_top - 0.87 * H),
+		Vector2(hs - R * 0.68 * bw, y_top - 0.875 * H),
+		Vector2(hs - R * 0.64 * bw, y_top - 0.78 * H),
+		Vector2(hs - R * 0.62 * bw, y_top - 0.62 * H),
+		Vector2(hs - R * 0.62 * bw, y_top - 0.40 * H),
+	])
+	var poly := FaceFormula.catmull_rom_closed(pts, 3)
+	_fill(ctx, poly, col["hair"])
+	_stroke(ctx, poly, outline, edge * 1.0, true)
+	# 后颈碎发与一条顺后脑的发流线，让短发侧视不是一整块平色
+	var hc: Color = _shade(ctx, col["hair"], 0.22)
+	_line(ctx, Vector2(hs - R * 0.76 * bw, y_top - 0.34 * H), Vector2(hs - R * 0.76 * bw, y_top - 0.80 * H), hc, 0.95, false)
+	_line(ctx, Vector2(hs - R * 0.72 * bw, y_top - 0.845 * H), Vector2(hs - R * 0.66 * bw, y_top - 0.80 * H), hc, 0.9, false)
 
 
 static func _draw_hair_front_side(ctx: Dictionary) -> void:

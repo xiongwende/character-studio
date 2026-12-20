@@ -453,7 +453,8 @@ func _test_ui_and_bake() -> void:
 	var checks: Dictionary = cp.get("_action_checks") as Dictionary
 	var bframes: Dictionary = cp.get("_bake_frames") as Dictionary
 	var bfps: Dictionary = cp.get("_bake_fps") as Dictionary
-	_check(checks.size() == 3 and checks.has("idle") and checks.has("walk") and checks.has("run"), "逐动作勾选/帧数/fps 控件保留")
+	_check(checks.size() == 8 and checks.has("idle") and checks.has("walk") and checks.has("run") and checks.has("cane") and checks.has("injured_walk"), "逐动作勾选/帧数/fps 控件保留（v3.0 增补 5 个同名动作，共 8 个）")
+	_check(bool(checks["idle"].button_pressed) and bool(checks["walk"].button_pressed) and bool(checks["run"].button_pressed) and not bool(checks["cane"].button_pressed) and not bool(checks["raise"].button_pressed), "默认只勾 idle/walk/run，扩展 5 动作默认关（旧图集预估/耗时不变）")
 	_check(int((bframes["walk"] as SpinBox).value) == 6 and int((bfps["walk"] as SpinBox).value) == 8, "walk 默认 6 帧/8fps 未被折叠改动")
 	await _save_root("ui_bake_common_collapsed.png")
 

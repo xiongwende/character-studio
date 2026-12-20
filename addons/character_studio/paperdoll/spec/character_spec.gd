@@ -7,10 +7,47 @@ const PartLibrary := preload("res://addons/character_studio/paperdoll/parts/part
 const CompatRules := preload("res://addons/character_studio/paperdoll/parts/compat_rules.gd")
 const LibraryData := preload("res://addons/character_studio/paperdoll/library/library_data.gd")
 
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
+const SPEC_VERSION := 2
 ## R2 人体公式代数标记：新导出/保存的档案带 formula_gen=2；R1 旧存档没有这个字段（视为 1，只读兼容 + 迁移提示）。
 ## 不参与 state_hash（保持 R1 指纹算法与旧测试不变），仅用于识别人工/旧档版本。
 const FORMULA_GEN := 2
+
+
+static func default_shadow() -> Dictionary:
+	return {
+		"mode": "vector_ellipse", "anchor": "feet", "offset_x": 0.0, "offset_y": 0.0,
+		"radius_x": 24.0, "radius_y": 7.5, "opacity": 0.30, "softness": 0.65,
+		"color": "#1a1512", "skew": 0.0, "direction": "fixed", "follow_root": true,
+		"export_separate": true, "per_action": {}, "layer": "ground", "enabled": true,
+	}
+
+
+static func default_render() -> Dictionary:
+	return {
+		"backend": "vector2d", "style_preset": "xuanzhi", "model_id": "", "rig_id": "",
+		"camera_preset": "default", "light_preset": "default",
+	}
+
+
+static func default_export() -> Dictionary:
+	return {
+		"cell": [192, 288], "scale": 1, "ss": 2, "atlas_policy": "auto",
+		"root_motion": "in_place", "fps_preset": "classic_8", "fps": 8, "frames": 6,
+		"max_atlas_edge": 8192,
+	}
+
+
+static func default_meta() -> Dictionary:
+	return {"name": "", "age_group": "", "gender": "", "role": "", "faction": "", "tags": []}
+
+
+static func default_portrait() -> Dictionary:
+	return {"enabled": false, "canvas": [768, 960], "anchor": [384, 900], "layers": [], "expressions": {}, "visemes": {}, "license": "", "source_url": ""}
+
+
+static func default_license() -> Dictionary:
+	return {"license": "", "author": "", "source_url": "", "commercial_ok": false, "attribution_required": false, "version": ""}
 
 
 static func deep_copy(v: Variant) -> Variant:
@@ -122,7 +159,149 @@ static func normalize(spec: Dictionary) -> Dictionary:
 	# 同步鞋槽与左右脚
 	if out["slots"].has("foot_L"):
 		out["slots"]["shoes"] = String(out["slots"]["foot_L"])
+	# v3 扩展段：旧 R1/R2 档缺省时自动补齐；未知字段保留（duplicate 已保留）。
+	out["spec_version"] = SPEC_VERSION
+	if not out.has("character_id"):
+		var core_key := "%s|%d|%d|%s|%s" % [arch, int(out["seed"]), int(out["batch_index"]), String(out["palette"]), String(out.get("ruleset_version", ""))]
+		out["character_id"] = "%s_%d_%d_%s" % [arch, int(out["seed"]), int(out["batch_index"]), core_key.sha256_text().substr(0, 8)]
+	_normalize_meta(out)
+	_normalize_render(out)
+	_normalize_export(out)
+	_normalize_shadow(out)
+	_normalize_portrait(out)
+	_normalize_license(out)
 	return out
+
+
+static func _merged_dict(raw: Variant, defaults: Dictionary) -> Dictionary:
+	var out: Dictionary = defaults.duplicate(true)
+	if raw is Dictionary:
+		for k in (raw as Dictionary).keys():
+			var v: Variant = raw[k]
+			if defaults.get(k) is Dictionary and v is Dictionary:
+				var sub: Dictionary = (defaults[k] as Dictionary).duplicate(true)
+				for sk in (v as Dictionary).keys():
+					sub[String(sk)] = (v as Dictionary)[sk]
+				out[k] = sub
+			else:
+				out[k] = deep_copy(v)
+	return out
+
+
+static func _normalize_meta(spec: Dictionary) -> void:
+	var m := _merged_dict(spec.get("meta", {}), default_meta())
+	var tags: Array = []
+	if m.get("tags", []) is Array:
+		for t in m["tags"]:
+			tags.append(String(t))
+	m["tags"] = tags
+	for k in ["name", "age_group", "gender", "role", "faction"]:
+		m[k] = String(m.get(k, ""))
+	spec["meta"] = m
+
+
+static func _normalize_render(spec: Dictionary) -> void:
+	var r := _merged_dict(spec.get("render", {}), default_render())
+	var be := String(r.get("backend", "vector2d"))
+	if not (be in ["vector2d", "bake3d", "portrait2d"]):
+		be = "vector2d"
+	r["backend"] = be
+	for k in ["style_preset", "model_id", "rig_id", "camera_preset", "light_preset"]:
+		r[k] = String(r.get(k, ""))
+	spec["render"] = r
+
+
+static func _normalize_export(spec: Dictionary) -> void:
+	var e := _merged_dict(spec.get("export", {}), default_export())
+	var cell_raw: Variant = e.get("cell", [192, 288])
+	var cell := PackedInt32Array([192, 288])
+	if cell_raw is Array and (cell_raw as Array).size() >= 2:
+		cell[0] = clampi(int(cell_raw[0]), 64, 1024)
+		cell[1] = clampi(int(cell_raw[1]), 64, 1536)
+	e["cell"] = [int(cell[0]), int(cell[1])]
+	e["scale"] = clampi(int(e.get("scale", 1)), 1, 6)
+	e["ss"] = clampi(int(e.get("ss", 2)), 1, 3)
+	e["fps"] = clampi(int(e.get("fps", 8)), 1, 60)
+	e["frames"] = clampi(int(e.get("frames", 6)), 1, 120)
+	e["max_atlas_edge"] = clampi(int(e.get("max_atlas_edge", 8192)), 512, 8192)
+	e["atlas_policy"] = String(e.get("atlas_policy", "auto"))
+	e["root_motion"] = String(e.get("root_motion", "in_place"))
+	e["fps_preset"] = String(e.get("fps_preset", "classic_8"))
+	spec["export"] = e
+
+
+static func _normalize_shadow(spec: Dictionary) -> void:
+	var s := _merged_dict(spec.get("shadow", {}), default_shadow())
+	if not (String(s.get("mode", "vector_ellipse")) in ["vector_ellipse", "runtime_decal", "baked_layer", "none"]):
+		s["mode"] = "vector_ellipse"
+	s["enabled"] = bool(s.get("enabled", true))
+	s["radius_x"] = clampf(float(s.get("radius_x", 24.0)), 4.0, 120.0)
+	s["radius_y"] = clampf(float(s.get("radius_y", 7.5)), 2.0, 80.0)
+	s["opacity"] = clampf(float(s.get("opacity", 0.30)), 0.0, 1.0)
+	s["softness"] = clampf(float(s.get("softness", 0.65)), 0.0, 1.0)
+	s["skew"] = clampf(float(s.get("skew", 0.0)), -1.0, 1.0)
+	s["offset_x"] = float(s.get("offset_x", 0.0))
+	s["offset_y"] = float(s.get("offset_y", 0.0))
+	s["follow_root"] = bool(s.get("follow_root", true))
+	s["export_separate"] = bool(s.get("export_separate", true))
+	s["color"] = String(s.get("color", "#1a1512"))
+	if not (s.get("per_action", {}) is Dictionary):
+		s["per_action"] = {}
+	spec["shadow"] = s
+
+
+static func _normalize_portrait(spec: Dictionary) -> void:
+	var p := _merged_dict(spec.get("portrait", {}), default_portrait())
+	p["enabled"] = bool(p.get("enabled", false))
+	var cv: Variant = p.get("canvas", [768, 960])
+	p["canvas"] = [clampi(int((cv as Array)[0]), 64, 4096), clampi(int((cv as Array)[1]), 64, 4096)] if (cv is Array and (cv as Array).size() >= 2) else [768, 960]
+	var av: Variant = p.get("anchor", [384, 900])
+	p["anchor"] = [int((av as Array)[0]), int((av as Array)[1])] if (av is Array and (av as Array).size() >= 2) else [384, 900]
+	if not (p.get("layers", []) is Array):
+		p["layers"] = []
+	if not (p.get("expressions", {}) is Dictionary):
+		p["expressions"] = {}
+	if not (p.get("visemes", {}) is Dictionary):
+		p["visemes"] = {}
+	for k in ["license", "source_url"]:
+		p[k] = String(p.get(k, ""))
+	spec["portrait"] = p
+
+
+static func _normalize_license(spec: Dictionary) -> void:
+	var l := _merged_dict(spec.get("license", {}), default_license())
+	for k in ["license", "author", "source_url", "version"]:
+		l[k] = String(l.get(k, ""))
+	l["commercial_ok"] = bool(l.get("commercial_ok", false))
+	l["attribution_required"] = bool(l.get("attribution_required", false))
+	spec["license"] = l
+
+
+static func set_shadow(spec: Dictionary, patch: Dictionary) -> Dictionary:
+	var s := _merged_dict(spec.get("shadow", {}), default_shadow())
+	for k in patch.keys():
+		s[String(k)] = deep_copy(patch[k])
+	spec["shadow"] = s
+	_normalize_shadow(spec)
+	return spec["shadow"]
+
+
+static func set_render(spec: Dictionary, patch: Dictionary) -> Dictionary:
+	var r := _merged_dict(spec.get("render", {}), default_render())
+	for k in patch.keys():
+		r[String(k)] = deep_copy(patch[k])
+	spec["render"] = r
+	_normalize_render(spec)
+	return spec["render"]
+
+
+static func set_export(spec: Dictionary, patch: Dictionary) -> Dictionary:
+	var e := _merged_dict(spec.get("export", {}), default_export())
+	for k in patch.keys():
+		e[String(k)] = deep_copy(patch[k])
+	spec["export"] = e
+	_normalize_export(spec)
+	return spec["export"]
 
 
 static func get_param(spec: Dictionary, param_id: String, fallback: float = 0.0) -> float:
@@ -325,7 +504,28 @@ static func export_dict(spec: Dictionary) -> Dictionary:
 	out["unlocked"] = out.get("unlocked", []).duplicate()
 	out["out_of_default"] = out_of_default(out)
 	out["hash"] = state_hash(out)
+	out["full_hash"] = spec_hash(out)
 	return out
+
+
+static func full_canonical_json(spec: Dictionary) -> String:
+	## v3 完整设定指纹：核心状态哈希 + 新增渲染/影子/导出/元信息/许可字段（不含时间戳与本机路径）。
+	var out := normalize(spec)
+	var ext := {
+		"spec_version": out.get("spec_version", SPEC_VERSION),
+		"character_id": out.get("character_id", ""),
+		"meta": out.get("meta", {}),
+		"render": out.get("render", {}),
+		"export": out.get("export", {}),
+		"shadow": out.get("shadow", {}),
+		"portrait": out.get("portrait", {}),
+		"license": out.get("license", {}),
+	}
+	return JSON.stringify({"core": state_hash(out), "ext": ext}, "", true, true)
+
+
+static func spec_hash(spec: Dictionary) -> String:
+	return full_canonical_json(spec).sha256_text()
 
 
 static func canonical_json(spec: Dictionary) -> String:
@@ -382,7 +582,11 @@ static func from_json(text: String) -> Dictionary:
 		return {}
 	if d.has("slots") and not (d["slots"] is Dictionary):
 		return {}
+	for k_ext in ["meta", "render", "export", "shadow", "portrait", "license"]:
+		if d.has(k_ext) and not (d[k_ext] is Dictionary):
+			return {}
 	# 丢弃导出时附加的 hash 字段，归一化后重新算
 	d.erase("hash")
+	d.erase("full_hash")
 	d.erase("out_of_default")
 	return normalize(d)

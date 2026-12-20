@@ -91,6 +91,8 @@
     {"id": "decal_dirt", "slot": "face_decal", "name": "灰印", "layer": "face", "views": ["down", "left", "right"], "mirror_safe": true, "style": "dirt", "attrs": {}},
     {"id": "fx_none", "slot": "expression_fx", "name": "无表情符号", "layer": "face", "views": ["down", "left", "right"], "mirror_safe": true, "style": "none", "attrs": {}},
     {"id": "fx_blush", "slot": "expression_fx", "name": "腮红", "layer": "face", "views": ["down", "left", "right"], "mirror_safe": true, "style": "blush", "attrs": {}},
+    {"id": "fx_sweat", "slot": "expression_fx", "name": "汗滴", "layer": "face", "views": ["down", "left", "right"], "mirror_safe": true, "style": "sweat", "attrs": {}},
+    {"id": "fx_anger", "slot": "expression_fx", "name": "青筋", "layer": "face", "views": ["down", "left", "right"], "mirror_safe": true, "style": "anger", "attrs": {}},
     {"id": "decal_patch", "slot": "decal", "name": "衣服补丁", "layer": "outfit", "views": ["down", "up", "left", "right"], "mirror_safe": true, "style": "patch", "attrs": {}},
     {"id": "decal_hempatch", "slot": "decal", "name": "衣摆补丁", "layer": "outfit", "views": ["down", "up", "left", "right"], "mirror_safe": true, "style": "hempatch", "attrs": {}},
     {"id": "body_auto", "slot": "body", "name": "参数化躯干", "layer": "body", "views": ["down", "up", "left", "right"], "mirror_safe": true, "style": "auto", "attrs": {}}

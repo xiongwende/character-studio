@@ -96,8 +96,8 @@ func _test_catalog_meta() -> void:
 				bad.append(ve)
 	_check(dup.is_empty(), "部件 id 无重复", str(dup.slice(0, 5)))
 	_check(bad.is_empty(), "所有可见部件都有 slot/name/layer 且方向视图齐全", str(bad.slice(0, 5)))
-	_check(non_auto == 92, "首期可见主件 92 件（另有发片/衣片/自动占位派生件）", "主件=%d total=%d" % [non_auto, ids.size()])
-	_check(ids.size() == 171, "登记部件总数 171 件", str(ids.size()))
+	_check(non_auto == 94, "首期可见主件 94 件（v2.8 92 + v2.9 表情槽 fx_sweat/fx_anger；另有发片/衣片/自动占位派生件）", "主件=%d total=%d" % [non_auto, ids.size()])
+	_check(ids.size() == 173, "登记部件总数 173 件（v2.9 新增 2 个表情槽）", str(ids.size()))
 	var face_only_ok := true
 	for pid2 in ["eyes_almond", "brow_soft", "nose_line", "mouth_smile", "beard_full"]:
 		var fp := PartLibrary.get_part(pid2)

@@ -1,4 +1,6 @@
-# CharacterStudio · 第三方组件与许可声明（v2.2）
+# CharacterStudio · 第三方组件与许可声明（v2.9）
+
+> v2.9 新增说明：三渲二 Shader（`bake3d/toon_preset.gd`）、2D 风格预设、影子/立绘合成、组装规范与运行时组件均为本插件自写 GDScript/Shader，未复制第三方代码或素材；外部角色库只读取用户自行提供的 GLB 与 `character.json`，不随插件分发任何外部模型；插件包不捆绑 VRoid 模型/软件。立绘分层协议只做 PNG 合成，不包含 Inochi2D/iki/LivePortrait 的代码或资源。
 
 本文件随插件与发布 zip 一同提供，列清哪些是**外部独立进程工具**、哪些是**思路借鉴**、哪些是**自研**。插件本体（`addons/character_studio/` 下全部 `.gd/.tscn/.cfg/.json/.md` 与随包贴图/角色素材）为《一方水土》项目自研，随工程授权使用。
 
